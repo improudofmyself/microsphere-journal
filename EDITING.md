@@ -35,6 +35,9 @@ If something breaks, open the file's **History**, pick the last good version, an
 | Submit a manuscript, including the form link | `submit.html` |
 | Colours, fonts and spacing, for all pages | `style.css` |
 | Editors' photos | the `images/` folder |
+| Article PDFs | the `papers/` folder |
+| Custom domain | `CNAME`: leave this file as it is |
+| Scripts that build the Google Forms | the `tools/` folder |
 
 ## 3. Adding a new issue (the routine task)
 
@@ -44,10 +47,10 @@ To do it by hand:
 
 1. In `archive.html`, copy one whole issue block, from `<div class="vol" id="v0">` to its closing `</div>`, and paste it above the current first issue.
 2. Change the volume, year and article count, and give the block a new id such as `v-2024-1`.
-3. Each article looks like this. Copy one per article and change the text and link:
+3. Upload each article's PDF to `papers/`. Each article looks like this; copy one per article and change the text, PDF name and DOI:
 
 ```html
-<article><div class="kind">Volume 3, Issue 1, 2024 · Pages 1–10 · Open access</div><h3><a href="LINK-TO-PDF-OR-DOI">Article title</a></h3><div class="au">Author One, Author Two</div></article>
+<article><div class="kind">Research article · Volume 3, Issue 1, 2024 · Pages 1–10 · Open access</div><h3><a href="papers/microsphere-v3i1-p1.pdf">Article title</a></h3><div class="au">Author One, Author Two</div><div class="links"><a href="papers/microsphere-v3i1-p1.pdf">PDF</a><a href="https://doi.org/10.59118/XXXX0000">https://doi.org/10.59118/XXXX0000</a></div></article>
 ```
 
 4. Add a link to the new issue in the row of issue links at the top of `archive.html`.
@@ -63,5 +66,6 @@ Upload a square photo of about 240 × 240 pixels to the `images/` folder, named 
 
 ## Still to add
 
-- Editorial office email and the submission portal link
-- Publisher information page details
+- Utkarsh Sood's board entry (photo is in `images/`)
+- A photo of Dr. A.K. Dikshit
+
