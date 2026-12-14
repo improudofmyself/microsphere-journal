@@ -64,5 +64,5 @@ Upload a square photo of about 240 × 240 pixels to the `images/` folder, named 
 ## Still to add
 
 - Editorial office email and the submission portal link
-- Article PDFs or DOIs. Article titles currently link to the issue pages on inscr.co.in.
+- PDFs for two articles: "Horizontal transfer of haloalkane dehalogenase (LinB) gene…" (Vol 1, Issue 1) and "Campus Biodiversity Management…" (Vol 2, Issue 1). To add one, upload it to `papers/` and link it as in the other articles.
 - Publisher information page details
