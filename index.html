@@ -61,8 +61,8 @@
 </div></section>
 
 <section class="band board" id="board"><div class="wrap">
-  <h2>Editorial board</h2>
-  <div class="grid" id="ppl"></div>
+  <h2>Chief editors and managing editors</h2>
+  <div class="grid" id="ppl"><div class="person"><img class="av" src="images/rup-lal.jpg" alt="Prof. Rup Lal" width="64" height="64"><div><b>Prof. Rup Lal</b><span>Editor-in-Chief. INSA Senior Scientist, Acharya Narendra Dev College, University of Delhi, Delhi, India</span></div></div><div class="person"><img class="av" src="images/vc-kalia.jpg" alt="Prof. Vipin Chandra Kalia" width="64" height="64"><div><b>Prof. Vipin Chandra Kalia</b><span>Chief Editor. Konkuk University, Seoul, South Korea</span></div></div><div class="person"><img class="av" src="images/yogendra-singh.jpg" alt="Prof. Yogendra Singh" width="64" height="64"><div><b>Prof. Yogendra Singh</b><span>Chief Editor. Department of Zoology, University of Delhi, Delhi, India</span></div></div><div class="person"><div class="av"></div><div><b>Dr. Roshan Kumar</b><span>Research Scientist, Department of Obstetrics and Gynecology, Medical College of Wisconsin, USA</span></div></div><div class="person"><div class="av"></div><div><b>Dr. Jasvinder Kaur</b><span>Assistant Professor, Gargi College, University of Delhi, Delhi, India</span><span class="ids"><a href="https://orcid.org/0000-0003-1163-5039">ORCID 0000-0003-1163-5039</a> · <a href="https://gargicollege.in/wp-content/uploads/2019/05/Jasvinder-Kaur_Zoology.pdf">Profile</a></span></div></div><div class="person"><div class="av"></div><div><b>Dr. Princy Hira</b><span>Assistant Professor, Maitreyi College, University of Delhi, Delhi, India</span><span class="ids"><a href="https://orcid.org/0000-0002-1983-6997">ORCID 0000-0002-1983-6997</a></span></div></div></div><p style="margin-top:24px"><a class="btn" href="board.html">View the full editorial board</a></p>
 </div></section>
 </main>
 <footer class="band"><div class="wrap">
@@ -82,8 +82,6 @@ document.getElementById('topics').innerHTML=topics.map(t=>`<div><b>${t[0]}</b><p
 const steps=[["Submit","Authors submit the manuscript and supporting files through the online submission system."],["Quality check","Each manuscript undergoes an in-house technical check and assessment by an Editorial Board member."],["Peer review","Suitable manuscripts receive double-blind review by a minimum of two independent experts."],["Decision","A decision of acceptance, revision or rejection is normally issued within four to six weeks."],["Publication","Accepted articles are published open access under CC BY 4.0 in the forthcoming volume."]];
 document.getElementById('steps').innerHTML=steps.map(s=>`<li><b>${s[0]}</b><span>${s[1]}</span></li>`).join('');
 
-const ppl=[["Editor-in-chief"],["Associate editor"],["Associate editor"],["Managing editor"]];
-document.getElementById('ppl').innerHTML=ppl.map(p=>`<div class="person"><div class="av"></div><div><b class="blank">Name to add</b><span>${p[0]}</span></div></div>`).join('');
 
 /* hero picture: microbes and microspheres in fluid, light from the top left */
 const svg=document.getElementById('field'),W=600,H=500;
