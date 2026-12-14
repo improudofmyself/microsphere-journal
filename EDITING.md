@@ -63,7 +63,6 @@ Upload a square photo of about 240 × 240 pixels to the `images/` folder, named 
 
 ## Still to add
 
-- ISSN
 - Editorial office email and the submission portal link
 - Article PDFs or DOIs. Article titles currently link to the issue pages on inscr.co.in.
 - Publisher information page details
