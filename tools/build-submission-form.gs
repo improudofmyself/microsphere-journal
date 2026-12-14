@@ -1,8 +1,8 @@
 // Paste into https://script.google.com (New project), then click Run.
-// Adds the text questions to the Microsphere submission form.
+// Creates the Microsphere submission form in your Google Drive and logs its links.
 // Google does not allow scripts to add "File upload" questions; add those by hand afterwards.
 function buildMicrosphereForm() {
-  var f = FormApp.openById('1JmErk0Wp5x1teLk-MVB-4Azml76EPI4TQ2tS1EfjtkU');
+  var f = FormApp.create('Microsphere: Manuscript Submission');
   f.setTitle('Microsphere: Manuscript Submission')
    .setDescription('Microsphere (E-ISSN 2583-5327) is an open-access, double-blind peer-reviewed journal. ' +
      'There is no submission fee, and the article processing charge is waived for all accepted manuscripts until July 2027. ' +
@@ -25,4 +25,6 @@ function buildMicrosphereForm() {
      'Statements on funding, competing interests and data availability are included in the manuscript.'])
    .setValidation(FormApp.createCheckboxValidation().requireSelectAtLeast(3).build())
    .setRequired(true);
+  Logger.log('PUBLIC LINK (send this to Claude): ' + f.getPublishedUrl());
+  Logger.log('EDIT LINK (for you, to add the file upload questions): ' + f.getEditUrl());
 }
