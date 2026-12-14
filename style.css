@@ -87,3 +87,8 @@ header nav a[aria-current]{background:var(--deep2);color:#fff}
 .stats span{color:var(--soft);font-size:15px}
 .vol{border-top:2px solid var(--ink);margin-top:28px;padding-top:12px}
 @media(max-width:860px){.two .wrap{grid-template-columns:minmax(0,1fr)}}
+.files{display:grid;gap:2px;background:var(--line);border-radius:10px;overflow:hidden;margin-top:12px}
+.files div{background:var(--bg);padding:14px 18px;display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr);gap:4px 18px}
+.files b{font-weight:600}.files span{color:var(--soft)}
+@media(max-width:600px){.files div{grid-template-columns:minmax(0,1fr)}}
+ul.check{padding-left:1.2em}

@@ -31,10 +31,10 @@ If something breaks, open the file's **History**, pick the last good version, an
 | Issues: all volumes and articles | `archive.html` |
 | About the journal, APC waiver, indexing and statistics | `about.html` |
 | Editorial board | `board.html` |
-| Guide for authors and submission | `authors.html` |
+| Guide for authors | `authors.html` |
+| Submit a manuscript, including the form link | `submit.html` |
 | Colours, fonts and spacing, for all pages | `style.css` |
 | Editors' photos | the `images/` folder |
-| Custom domain (microspherejournal.org) | `CNAME`: leave this file as it is |
 
 ## 3. Adding a new issue (the routine task)
 
