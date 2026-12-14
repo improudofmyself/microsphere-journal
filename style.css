@@ -94,3 +94,4 @@ header nav a[aria-current]{background:var(--deep2);color:#fff}
 ul.check{padding-left:1.2em}
 .soon{margin-top:28px;border:1px solid var(--line);border-left:4px solid var(--deep2);border-radius:8px;padding:18px 20px;background:var(--panel)}
 .soon b{font-family:"Source Serif 4",Georgia,serif;font-size:20px}.soon p{margin:6px 0 0}
+.person .ids{display:block;margin-top:6px;font-size:14px}.ids a{color:var(--accInk)}
