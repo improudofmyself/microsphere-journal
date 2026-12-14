@@ -99,24 +99,23 @@ s+=`<defs>
 <linearGradient id="bac2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8fff4"/><stop offset=".45" stop-color="#8fd9b4"/><stop offset="1" stop-color="#2f8c66"/></linearGradient>
 <radialGradient id="cap" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#d7e6ee"/><stop offset="1" stop-color="#7f9aa8"/></radialGradient>
 </defs>`;
-sph(40,4,9,.25,-1);sph(18,10,20,.5,-1);
+sph(40,4,9,.25,-1);sph(18,10,20,.5,-1);sph(6,36,58,1,-1);
 /* rod-shaped bacteria (bacilli) with flagella */
-const rod=(x,y,l,w,a,g,fl)=>{let f='';if(fl)for(const k of[-1,1]){const ex=k*l/2;f+=`<path d="M${ex} 0 q${k*14} -12 ${k*28} 0 t${k*28} 0 t${k*26} 0" stroke="#f6e7b8" stroke-opacity=".7" stroke-width="1.6" fill="none"/>`;}
+const rod=(x,y,l,w,a,g,fl)=>{let f='';if(fl)for(const k of[-1,1]){const ex=k*l/2;f+=`<path d="M${ex} 0 q${k*7} -6 ${k*13} 0 t${k*13} 0 t${k*12} 0" stroke="#f6e7b8" stroke-opacity=".7" stroke-width="1" fill="none"/>`;}
   s+=`<g transform="translate(${x} ${y}) rotate(${a})"><ellipse cx="6" cy="${w*.75}" rx="${l/2+4}" ry="${w*.35}" fill="#021f22" opacity=".3"/>${f}<rect x="${-l/2}" y="${-w/2}" width="${l}" height="${w}" rx="${w/2}" fill="url(#${g})"/><rect x="${-l/2+w*.3}" y="${-w/2+w*.16}" width="${l-w*.6}" height="${w*.18}" rx="${w*.09}" fill="#fff" opacity=".55"/></g>`;};
-rod(150,120,96,32,-24,'bac',1);rod(470,330,78,26,38,'bac',1);rod(300,420,64,22,8,'bac2',0);rod(90,330,58,20,70,'bac2',0);
+rod(150,120,40,13,-24,'bac',1);rod(470,330,34,11,38,'bac',1);rod(300,420,30,10,8,'bac2',0);rod(90,330,26,9,70,'bac2',0);rod(250,180,28,9,-60,'bac',0);
 /* streptococci: a chain of cocci */
-for(let i=0;i<6;i++){const x=360+i*19,y=110+Math.sin(i*.9)*9;s+=`<circle cx="${x}" cy="${y}" r="10" fill="url(#bac2)"/><circle cx="${x-3}" cy="${y-4}" r="3" fill="#fff" opacity=".6"/>`;}
+for(let i=0;i<6;i++){const x=360+i*9,y=110+Math.sin(i*.9)*4;s+=`<circle cx="${x}" cy="${y}" r="4.5" fill="url(#bac2)"/><circle cx="${x-1.4}" cy="${y-1.8}" r="1.4" fill="#fff" opacity=".6"/>`;}
 /* spirillum */
-s+=`<path d="M40 210 q20 -26 40 0 t40 0 t40 0 t40 0" stroke="#f2c45a" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M40 207 q20 -26 40 0 t40 0 t40 0 t40 0" stroke="#fff6dc" stroke-width="2" fill="none" stroke-linecap="round" opacity=".7"/>`;
+s+=`<path d="M60 220 q9 -11 18 0 t18 0 t18 0 t18 0" stroke="#f2c45a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M60 218.5 q9 -11 18 0 t18 0 t18 0 t18 0" stroke="#fff6dc" stroke-width="1" fill="none" stroke-linecap="round" opacity=".7"/>`;
 /* enveloped virus with spike proteins */
-const vir=(x,y,r)=>{let sp='';for(let i=0;i<18;i++){const t=i/18*Math.PI*2,c=Math.cos(t),d=Math.sin(t);sp+=`<line x1="${x+c*r}" y1="${y+d*r}" x2="${x+c*(r+11)}" y2="${y+d*(r+11)}" stroke="#ff8a80" stroke-width="3"/><circle cx="${x+c*(r+13)}" cy="${y+d*(r+13)}" r="4.5" fill="#ff5a4e"/>`;}
-  s+=`<ellipse cx="${x+8}" cy="${y+r+14}" rx="${r}" ry="${r*.25}" fill="#021f22" opacity=".3"/>${sp}<circle cx="${x}" cy="${y}" r="${r}" fill="url(#spC)"/><path d="M${x-r*.5} ${y-r*.55}a${r*.75} ${r*.75} 0 0 1 ${r*.7} ${-r*.2}" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/>`;};
-vir(400,225,34);vir(200,300,18);
+const vir=(x,y,r)=>{let sp='';for(let i=0;i<18;i++){const t=i/18*Math.PI*2,c=Math.cos(t),d=Math.sin(t);sp+=`<line x1="${x+c*r}" y1="${y+d*r}" x2="${x+c*(r+r*.3)}" y2="${y+d*(r+r*.3)}" stroke="#ff8a80" stroke-width="${r*.08}"/><circle cx="${x+c*(r*1.38)}" cy="${y+d*(r*1.38)}" r="${r*.13}" fill="#ff5a4e"/>`;}
+  s+=`<ellipse cx="${x+8}" cy="${y+r+14}" rx="${r}" ry="${r*.25}" fill="#021f22" opacity=".3"/>${sp}<circle cx="${x}" cy="${y}" r="${r}" fill="url(#spC)"/><path d="M${x-r*.5} ${y-r*.55}a${r*.75} ${r*.75} 0 0 1 ${r*.7} ${-r*.2}" stroke="#fff" stroke-width="${r*.09}" fill="none" stroke-linecap="round" opacity=".7"/>`;};
+vir(400,225,14);vir(200,300,9);vir(140,440,10);
 /* bacteriophage: icosahedral head, tail, tail fibres */
 const ph=(x,y,k)=>{const h=[[0,-28],[24,-14],[24,14],[0,28],[-24,14],[-24,-14]].map(p=>`${x+p[0]*k},${y+p[1]*k}`).join(' ');
   s+=`<g stroke-linecap="round"><line x1="${x}" y1="${y+28*k}" x2="${x}" y2="${y+78*k}" stroke="#d7e6ee" stroke-width="${7*k}"/>${[-1,1].map(d=>`<polyline points="${x},${y+78*k} ${x+d*20*k},${y+92*k} ${x+d*26*k},${y+110*k}" fill="none" stroke="#d7e6ee" stroke-width="${2.5*k}"/><polyline points="${x},${y+78*k} ${x+d*10*k},${y+96*k} ${x+d*12*k},${y+112*k}" fill="none" stroke="#d7e6ee" stroke-width="${2.5*k}"/>`).join('')}<rect x="${x-12*k}" y="${y+74*k}" width="${24*k}" height="${7*k}" rx="${2*k}" fill="#b9cdd6"/><polygon points="${h}" fill="url(#cap)"/><polyline points="${x-24*k},${y-14*k} ${x},${y} ${x+24*k},${y-14*k}" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="${1.5*k}"/><line x1="${x}" y1="${y}" x2="${x}" y2="${y+28*k}" stroke="#fff" stroke-opacity=".4" stroke-width="${1.5*k}"/></g>`;};
-ph(520,130,1);
-sph(5,22,38,1,-1);
+ph(530,140,.45);
 /* scale bar, as on a micrograph */
 s+=`<rect width="${W}" height="${H}" fill="url(#vig)"/><rect x="${W-130}" y="${H-38}" width="90" height="5" fill="#fff"/><text x="${W-85}" y="${H-46}" fill="#fff" font-size="15" text-anchor="middle" font-family="Source Sans 3,sans-serif">50 µm</text>`;
 svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('preserveAspectRatio','xMidYMid slice');svg.innerHTML=s;
