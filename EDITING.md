@@ -67,5 +67,4 @@ Upload a square photo of about 240 × 240 pixels to the `images/` folder, named 
 ## Still to add
 
 - Utkarsh Sood's board entry (photo is in `images/`)
-- A photo of Dr. A.K. Dikshit
 
