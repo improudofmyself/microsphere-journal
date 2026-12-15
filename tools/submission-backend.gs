@@ -26,10 +26,12 @@ function setup() {
   }
   if (!props.getProperty('SHEET_ID')) {
     var ss = SpreadsheetApp.create(JOURNAL + ' submissions log');
-    ss.getSheets()[0].appendRow(['Reference', 'Received', 'Title', 'Article type', 'Corresponding author', 'Email',
+    var sheet = ss.getSheets()[0];
+    sheet.appendRow(['Reference', 'Received', 'Title', 'Article type', 'Corresponding author', 'Email',
       'Affiliation', 'ORCID', 'Authors', 'Keywords', 'Abstract', 'Suggested reviewers', 'Review PDF pages',
-      'Merged parts', 'Folder']).setFontWeight('bold');
-    ss.getSheets()[0].setFrozenRows(1);
+      'Merged parts', 'Folder']);
+    sheet.getRange(1, 1, 1, sheet.getLastColumn()).setFontWeight('bold');
+    sheet.setFrozenRows(1);
     DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(props.getProperty('FOLDER_ID')));
     props.setProperty('SHEET_ID', ss.getId());
   }
