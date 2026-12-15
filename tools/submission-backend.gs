@@ -1,0 +1,144 @@
+// Microsphere submission backend (receives submissions from submit.html).
+//
+// One-time setup, about five minutes:
+//  1. Open https://script.google.com while signed in to the journal's Google account,
+//     click "New project", delete the sample code and paste this whole file.
+//  2. Set EDITORIAL_EMAIL below to the address that should receive new submissions.
+//  3. Choose the function "setup" in the toolbar and click Run. Allow the permissions it
+//     asks for (Drive, Sheets and sending email as you). It creates a "Microsphere submissions"
+//     folder and a "Microsphere submissions log" spreadsheet in your Drive.
+//  4. Click Deploy > New deployment > Select type: Web app.
+//     Execute as: Me.  Who has access: Anyone.  Click Deploy and copy the Web app URL (it ends in /exec).
+//  5. Paste that URL into ENDPOINT at the top of submit.js (or send it to Claude to do it).
+//
+// After editing this script later, use Deploy > Manage deployments > Edit > Version: New version,
+// so that the URL stays the same.
+
+var EDITORIAL_EMAIL = '';            // e.g. 'editor@microspherejournal.org'. Empty: the script owner's address.
+var JOURNAL = 'Microsphere';
+var MAX_BYTES = 32 * 1024 * 1024;    // all decoded files together
+var SLOTS = { review: 'Review PDF (merged)', titlepage: 'Title page', cover: 'Cover letter', source: 'Editable source' };
+
+function setup() {
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('FOLDER_ID')) {
+    props.setProperty('FOLDER_ID', DriveApp.createFolder(JOURNAL + ' submissions').getId());
+  }
+  if (!props.getProperty('SHEET_ID')) {
+    var ss = SpreadsheetApp.create(JOURNAL + ' submissions log');
+    var sheet = ss.getSheets()[0];
+    sheet.appendRow(['Reference', 'Received', 'Title', 'Article type', 'Corresponding author', 'Email',
+      'Affiliation', 'ORCID', 'Authors', 'Keywords', 'Abstract', 'Suggested reviewers', 'Review PDF pages',
+      'Merged parts', 'Folder']);
+    sheet.getRange(1, 1, 1, sheet.getLastColumn()).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(props.getProperty('FOLDER_ID')));
+    props.setProperty('SHEET_ID', ss.getId());
+  }
+  Logger.log('Folder: ' + DriveApp.getFolderById(props.getProperty('FOLDER_ID')).getUrl());
+  Logger.log('Log:    ' + SpreadsheetApp.openById(props.getProperty('SHEET_ID')).getUrl());
+  Logger.log('Now deploy as a web app (Deploy > New deployment > Web app).');
+}
+
+function doGet() {
+  return json({ ok: true, service: JOURNAL + ' submissions' });
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    var body = JSON.parse(e.postData.contents);
+    var f = body.fields || {};
+    var need = ['name', 'email', 'affiliation', 'title', 'type', 'authors', 'abstract', 'keywords'];
+    for (var i = 0; i < need.length; i++) {
+      if (!String(f[need[i]] || '').trim()) return json({ ok: false, error: 'Missing ' + need[i] + '.' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) return json({ ok: false, error: 'The email address looks wrong.' });
+
+    var files = (body.files || []).filter(function (x) { return SLOTS[x.slot] && x.data; });
+    var have = {};
+    files.forEach(function (x) { have[x.slot] = true; });
+    if (!have.review || !have.titlepage || !have.cover) return json({ ok: false, error: 'The review PDF, title page and cover letter are required.' });
+
+    var blobs = [], total = 0;
+    files.forEach(function (x) {
+      var bytes = Utilities.base64Decode(x.data);
+      total += bytes.length;
+      blobs.push({ slot: x.slot, blob: Utilities.newBlob(bytes, x.type || 'application/octet-stream', cleanName(x.name)) });
+    });
+    if (total > MAX_BYTES) return json({ ok: false, error: 'The files are larger than the limit.' });
+
+    lock.waitLock(20000);
+    var props = PropertiesService.getScriptProperties();
+    var root = DriveApp.getFolderById(props.getProperty('FOLDER_ID'));
+    var year = new Date().getFullYear();
+    var n = Number(props.getProperty('COUNTER_' + year) || 0) + 1;
+    props.setProperty('COUNTER_' + year, String(n));
+    lock.releaseLock();
+
+    var id = 'MS-' + year + '-' + ('000' + n).slice(-4);
+    var folder = root.createFolder(id + ' ' + String(f.title).slice(0, 80));
+    var saved = blobs.map(function (b) {
+      var prefix = b.slot === 'review' ? id + ' review - ' : id + ' ' + SLOTS[b.slot].toLowerCase() + ' - ';
+      b.blob.setName(prefix + b.blob.getName());
+      return { slot: b.slot, file: folder.createFile(b.blob) };
+    });
+
+    var parts = (body.parts || []).map(function (p) {
+      return p.label + ': ' + p.name + ' (pp. ' + p.from + (p.to !== p.from ? '–' + p.to : '') + ')';
+    }).join('\n');
+
+    SpreadsheetApp.openById(props.getProperty('SHEET_ID')).getSheets()[0].appendRow([
+      id, new Date(), f.title, f.type, f.name, f.email, f.affiliation, f.orcid || '', f.authors, f.keywords,
+      f.abstract, f.reviewers || '', body.pages || '', parts, folder.getUrl()
+    ].map(safeCell));
+
+    var office = EDITORIAL_EMAIL || Session.getEffectiveUser().getEmail();
+    MailApp.sendEmail({
+      to: office,
+      replyTo: f.email,
+      subject: '[' + JOURNAL + '] New submission ' + id + ': ' + f.title,
+      body: 'Reference: ' + id + '\nTitle: ' + f.title + '\nType: ' + f.type +
+        '\nCorresponding author: ' + f.name + ' <' + f.email + '>, ' + f.affiliation +
+        (f.orcid ? '\nORCID: ' + f.orcid : '') + '\n\nAuthors:\n' + f.authors +
+        '\n\nKeywords: ' + f.keywords + '\n\nAbstract:\n' + f.abstract +
+        (f.reviewers ? '\n\nSuggested reviewers:\n' + f.reviewers : '') +
+        '\n\nReview PDF (' + (body.pages || '?') + ' pages), as checked by the author:\n' + parts +
+        '\n\nFiles: ' + folder.getUrl() + '\n' +
+        saved.map(function (s) { return '- ' + SLOTS[s.slot] + ': ' + s.file.getName(); }).join('\n')
+    });
+
+    MailApp.sendEmail({
+      to: f.email,
+      replyTo: office,
+      name: JOURNAL + ' editorial office',
+      subject: JOURNAL + ': manuscript received (' + id + ')',
+      body: 'Dear ' + f.name + ',\n\nThank you for submitting your manuscript to ' + JOURNAL + '.\n\n' +
+        'Reference: ' + id + '\nTitle: ' + f.title + '\nArticle type: ' + f.type + '\n\n' +
+        'The editorial office will carry out a technical check and contact you in due course. ' +
+        'Please quote ' + id + ' in any correspondence.\n\n' +
+        'A copy of the combined review PDF you checked is attached.\n\n' +
+        JOURNAL + ' editorial office',
+      attachments: [saved.filter(function (s) { return s.slot === 'review'; })[0].file.getBlob()]
+    });
+
+    return json({ ok: true, id: id });
+  } catch (err) {
+    try { lock.releaseLock(); } catch (ignore) {}
+    console.error(err);
+    return json({ ok: false, error: 'The submission could not be saved. Please try again.' });
+  }
+}
+
+function cleanName(n) {
+  return String(n || 'file').replace(/[\\\/:*?"<>|\u0000-\u001f]+/g, '_').slice(0, 120);
+}
+
+// Stop a value from being read as a spreadsheet formula.
+function safeCell(v) {
+  return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v;
+}
+
+function json(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}

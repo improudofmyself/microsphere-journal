@@ -32,12 +32,14 @@ If something breaks, open the file's **History**, pick the last good version, an
 | About the journal, APC waiver, indexing and statistics | `about.html` |
 | Editorial board | `board.html` |
 | Guide for authors | `authors.html` |
-| Submit a manuscript, including the form link | `submit.html` |
+| Submit a manuscript page and form | `submit.html`, with `submit.js` (form logic) and `submit.css` |
+| Where online submissions are sent | `ENDPOINT` at the top of `submit.js`, and `tools/submission-backend.gs` |
 | Colours, fonts and spacing, for all pages | `style.css` |
 | Editors' photos | the `images/` folder |
 | Article PDFs | the `papers/` folder |
 | Custom domain | `CNAME`: leave this file as it is |
-| Scripts that build the Google Forms | the `tools/` folder |
+| Scripts that build the Google Forms, and the submission backend | the `tools/` folder |
+| PDF merging library used by the submission form | `vendor/pdf-lib.min.js`: leave as it is |
 
 ## 3. Adding a new issue (the routine task)
 
