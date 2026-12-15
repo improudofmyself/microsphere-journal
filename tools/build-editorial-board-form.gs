@@ -4,7 +4,7 @@
 function buildEditorialBoardForm() {
   var f = FormApp.create('Microsphere: Editorial Board Application');
   f.setDescription('Microsphere (E-ISSN 2583-5327) welcomes expressions of interest from researchers wishing to serve on its Editorial Board. ' +
-      'Applications are reviewed by the Chief Editors, and successful applicants will be contacted by the editorial office.')
+      'Applications are reviewed by the Editor-in-Chief, and successful applicants will be contacted by the editorial office.')
    .setCollectEmail(true)
    .setConfirmationMessage('Thank you for your interest in serving on the Editorial Board of Microsphere. Your application has been received and will be considered by the Chief Editors.');
   f.addTextItem().setTitle('Full name and title').setHelpText('For example, Dr. Jane Doe').setRequired(true);
