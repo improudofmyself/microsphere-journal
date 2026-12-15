@@ -1,0 +1,325 @@
+/* Microsphere online submission: collects the files, merges the review PDF in the
+   browser with pdf-lib, lets the author check it, then sends everything to the
+   Google Apps Script web app in tools/submission-backend.gs. */
+(function () {
+  'use strict';
+
+  // Paste the web app URL from tools/submission-backend.gs here (ends in /exec).
+  // While it is empty, authors can build and check the combined PDF, and the
+  // form points them to the Google Form to send it.
+  var ENDPOINT = '';
+  var MAX_TOTAL = 30 * 1024 * 1024;   // bytes, all uploads together
+  var MAX_ABSTRACT_WORDS = 250;
+  var FALLBACK_FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSfeiC7wSyWRHwF--OvegQD_eZt93898d7-E0no-5iwc0tMK5w/viewform';
+
+  var form = document.getElementById('sub');
+  if (!form || !window.PDFLib) return;
+  var $ = function (id) { return document.getElementById(id); };
+  var files = {};          // slot name -> array of File
+  var merged = null;       // {bytes, url, pages, parts}
+  var sending = false;
+
+  var ACCEPT = {
+    pdf: { exts: ['pdf'], attr: '.pdf,application/pdf', label: 'PDF' },
+    'pdf img': { exts: ['pdf', 'png', 'jpg', 'jpeg'], attr: '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg', label: 'PDF, PNG or JPG' },
+    any: { exts: null, attr: '', label: '' }
+  };
+
+  function ext(f) { var m = /\.([^.]+)$/.exec(f.name); return m ? m[1].toLowerCase() : ''; }
+  function kind(f) {
+    var e = ext(f);
+    if (e === 'pdf' || f.type === 'application/pdf') return 'pdf';
+    if (e === 'png' || f.type === 'image/png') return 'png';
+    if (e === 'jpg' || e === 'jpeg' || f.type === 'image/jpeg') return 'jpg';
+    return 'other';
+  }
+  function mb(n) { return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    for (var k in attrs || {}) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function slots() { return Array.prototype.slice.call(form.querySelectorAll('.slot')); }
+
+  /* ---------- file slots ---------- */
+  slots().forEach(function (slot) {
+    var name = slot.dataset.slot, acc = ACCEPT[slot.dataset.accept], multi = !!slot.dataset.multi;
+    files[name] = [];
+    var input = el('input', { type: 'file', hidden: '', 'aria-label': slot.querySelector('b').textContent });
+    if (acc.attr) input.accept = acc.attr;
+    input.multiple = multi;
+    var pick = el('button', { type: 'button', 'class': 'pick' }, multi ? 'Add files' : 'Choose file');
+    var list = el('ul'), err = el('div', { 'class': 'err', role: 'alert' });
+    slot.append(input, pick, list, err);
+    pick.addEventListener('click', function () { input.click(); });
+    input.addEventListener('change', function () { add(slot, input.files); input.value = ''; });
+    slot.addEventListener('dragover', function (e) { e.preventDefault(); slot.classList.add('drag'); });
+    slot.addEventListener('dragleave', function () { slot.classList.remove('drag'); });
+    slot.addEventListener('drop', function (e) { e.preventDefault(); slot.classList.remove('drag'); add(slot, e.dataTransfer.files); });
+  });
+
+  function add(slot, fl) {
+    var name = slot.dataset.slot, acc = ACCEPT[slot.dataset.accept], bad = [];
+    var incoming = Array.prototype.slice.call(fl || []);
+    incoming = incoming.filter(function (f) {
+      if (acc.exts && acc.exts.indexOf(ext(f)) < 0) { bad.push(f.name); return false; }
+      return true;
+    });
+    if (!slot.dataset.multi) incoming = incoming.slice(0, 1);
+    files[name] = slot.dataset.multi ? files[name].concat(incoming) : (incoming.length ? incoming : files[name]);
+    slot.querySelector('.err').textContent = bad.length ? bad.join(', ') + ': please upload ' + acc.label + ' files only.' : '';
+    if (incoming.length) slot.classList.remove('bad');
+    render(slot);
+    changed();
+  }
+
+  function render(slot) {
+    var name = slot.dataset.slot, list = slot.querySelector('ul'), arr = files[name];
+    list.textContent = '';
+    arr.forEach(function (f, i) {
+      var li = el('li');
+      li.append(el('span', { 'class': 'fn', title: f.name }, f.name), el('span', { 'class': 'sz' }, mb(f.size)));
+      if (slot.dataset.multi) {
+        li.append(btn('↑', 'Move ' + f.name + ' up', i === 0, function () { swap(arr, i, i - 1); }),
+                  btn('↓', 'Move ' + f.name + ' down', i === arr.length - 1, function () { swap(arr, i, i + 1); }));
+      }
+      li.append(btn('×', 'Remove ' + f.name, false, function () { arr.splice(i, 1); }));
+      list.append(li);
+    });
+    slot.querySelector('.pick').textContent = slot.dataset.multi ? (arr.length ? 'Add more files' : 'Add files') : (arr.length ? 'Replace file' : 'Choose file');
+    function btn(t, label, dis, fn) {
+      var b = el('button', { type: 'button', 'aria-label': label, title: label }, t);
+      b.disabled = dis;
+      b.addEventListener('click', function () { fn(); render(slot); changed(); });
+      return b;
+    }
+  }
+  function swap(a, i, j) { var t = a[i]; a[i] = a[j]; a[j] = t; }
+
+  function totalSize() {
+    var n = 0;
+    for (var k in files) files[k].forEach(function (f) { n += f.size; });
+    return n;
+  }
+
+  // Any change to the files throws away the combined PDF, so the author always checks the latest one.
+  function changed() {
+    var t = totalSize(), tot = $('total');
+    tot.textContent = t ? 'Total: ' + mb(t) + ' of ' + mb(MAX_TOTAL) : '';
+    tot.classList.toggle('over', t > MAX_TOTAL);
+    if (merged) {
+      URL.revokeObjectURL(merged.url);
+      merged = null;
+      $('preview').hidden = true;
+      $('pvframe').removeAttribute('src');
+      $('build').textContent = 'Build combined PDF';
+    }
+    var c = $('checked'); c.checked = false; c.disabled = true;
+  }
+
+  /* ---------- merging ---------- */
+  var A4 = [595.28, 841.89], MARGIN = 36;
+
+  async function buildMerged() {
+    var PDFDocument = PDFLib.PDFDocument;
+    var out = await PDFDocument.create();
+    out.setTitle(form.elements.title.value.trim() || 'Manuscript');
+    out.setSubject('Microsphere submission: review PDF');
+    out.setProducer('Microsphere online submission');
+    out.setCreator('microspherejournal.org');
+    out.setAuthor('');   // double-blind: no author metadata in the review PDF
+    var parts = [], problems = [];
+
+    var order = slots().filter(function (s) { return s.dataset.merge === 'yes'; });
+    for (var si = 0; si < order.length; si++) {
+      var slot = order[si], label = slot.querySelector('b').textContent, arr = files[slot.dataset.slot];
+      for (var i = 0; i < arr.length; i++) {
+        var f = arr[i], start = out.getPageCount() + 1, k = kind(f);
+        try {
+          var buf = await f.arrayBuffer();
+          if (k === 'pdf') {
+            var src = await PDFDocument.load(buf, { ignoreEncryption: true, updateMetadata: false });
+            var pages = await out.copyPages(src, src.getPageIndices());
+            pages.forEach(function (p) { out.addPage(p); });
+          } else if (k === 'png' || k === 'jpg') {
+            var img = k === 'png' ? await out.embedPng(buf) : await out.embedJpg(buf);
+            var land = img.width > img.height;
+            var W = land ? A4[1] : A4[0], H = land ? A4[0] : A4[1];
+            var s = Math.min((W - 2 * MARGIN) / img.width, (H - 2 * MARGIN) / img.height, 1);
+            var w = img.width * s, h = img.height * s;
+            out.addPage([W, H]).drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
+          } else {
+            throw new Error('not a PDF or image');
+          }
+          var end = out.getPageCount();
+          if (end < start) throw new Error('it has no pages');
+          parts.push({ label: slot.dataset.item ? slot.dataset.item + ' ' + (i + 1) : label, name: f.name, from: start, to: end });
+        } catch (e) {
+          problems.push(f.name + ' (' + label + ')');
+        }
+      }
+    }
+    if (problems.length) {
+      throw new Error('These files could not be read: ' + problems.join(', ') +
+        '. They may be damaged or password-protected. Save them again as ordinary PDFs, or as PNG or JPG for figures, and try again.');
+    }
+    var bytes = await out.save();
+    return { bytes: bytes, pages: out.getPageCount(), parts: parts };
+  }
+
+  $('build').addEventListener('click', async function () {
+    var b = this;
+    say('');
+    if (!files.manuscript.length) {
+      markSlot('manuscript');
+      say('error', 'Add the manuscript first', 'The combined PDF starts with the manuscript.');
+      return;
+    }
+    b.disabled = true; b.textContent = 'Building…';
+    try {
+      changed();
+      var m = await buildMerged();
+      m.url = URL.createObjectURL(new Blob([m.bytes], { type: 'application/pdf' }));
+      merged = m;
+      var fname = safeName(form.elements.title.value) + '-review.pdf';
+      $('pvinfo').textContent = 'Combined PDF: ' + m.pages + ' page' + (m.pages === 1 ? '' : 's') + ', ' + mb(m.bytes.length);
+      $('pvopen').href = m.url;
+      $('pvdl').href = m.url; $('pvdl').download = fname;
+      var ol = $('pvparts'); ol.textContent = '';
+      m.parts.forEach(function (p) {
+        ol.append(el('li', null, p.label + ': ' + p.name + ' (page' + (p.from === p.to ? ' ' + p.from : 's ' + p.from + '–' + p.to) + ')'));
+      });
+      $('pvframe').src = m.url;
+      $('preview').hidden = false;
+      $('checked').disabled = false;
+      b.textContent = 'Build again';
+      $('preview').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) {
+      say('error', 'The combined PDF could not be built', e.message);
+      b.textContent = 'Build combined PDF';
+    } finally {
+      b.disabled = false;
+    }
+  });
+
+  function safeName(t) {
+    return (t || 'manuscript').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'manuscript';
+  }
+
+  /* ---------- abstract word count ---------- */
+  var abs = form.elements.abstract;
+  function words() { var t = abs.value.trim(); return t ? t.split(/\s+/).length : 0; }
+  abs.addEventListener('input', function () {
+    var n = words();
+    $('wc').textContent = n + ' word' + (n === 1 ? '' : 's') + (n > MAX_ABSTRACT_WORDS ? ': please shorten to ' + MAX_ABSTRACT_WORDS : '');
+    $('wc').classList.toggle('over', n > MAX_ABSTRACT_WORDS);
+  });
+
+  /* ---------- messages ---------- */
+  function say(type, title, body, html) {
+    var m = $('msg');
+    m.className = 'msg' + (type ? ' ' + type : '');
+    m.textContent = '';
+    if (!type) return;
+    m.append(el('b', null, title));
+    if (body) m.append(el('p', null, body));
+    if (html) { var p = el('p'); p.innerHTML = html; m.append(p); }
+  }
+  function markSlot(name) {
+    var s = form.querySelector('[data-slot="' + name + '"]');
+    s.classList.add('bad');
+    return s;
+  }
+
+  form.addEventListener('input', function (e) { if (e.target.classList) e.target.classList.remove('bad'); });
+
+  /* ---------- submit ---------- */
+  function validate() {
+    var first = null, missing = [];
+    Array.prototype.forEach.call(form.querySelectorAll('input[required],select[required],textarea[required]'), function (f) {
+      if (f.id === 'checked') return;
+      var ok = f.type === 'checkbox' ? f.checked : f.value.trim() !== '' && f.checkValidity();
+      f.classList.toggle('bad', !ok);
+      if (!ok) { first = first || f; if (f.type !== 'checkbox') missing.push(f.closest('label').firstChild.textContent.trim()); }
+    });
+    if (form.querySelectorAll('.tick input[required]:not(#checked):not(:checked)').length) missing.push('all four declarations');
+    slots().forEach(function (s) {
+      if (s.dataset.req && !files[s.dataset.slot].length) {
+        var node = markSlot(s.dataset.slot);
+        first = first || node;
+        missing.push(s.querySelector('b').textContent.toLowerCase());
+      }
+    });
+    if (words() > MAX_ABSTRACT_WORDS) { missing.push('an abstract of ' + MAX_ABSTRACT_WORDS + ' words or fewer'); first = first || abs; }
+    if (missing.length) return { node: first, text: 'Please complete: ' + missing.join(', ') + '.' };
+    if (totalSize() > MAX_TOTAL) return { node: $('total'), text: 'Your files add up to ' + mb(totalSize()) + '. The limit is ' + mb(MAX_TOTAL) + '. Compress large figures or supplementary files and try again.' };
+    if (!merged) return { node: $('build'), text: 'Build the combined PDF in step 4 and check it before submitting.' };
+    if (!$('checked').checked) return { node: $('checked'), text: 'Confirm that you have checked the combined PDF.' };
+    return null;
+  }
+
+  function b64(data) {
+    return new Promise(function (res, rej) {
+      var r = new FileReader();
+      r.onload = function () { res(String(r.result).split(',')[1] || ''); };
+      r.onerror = function () { rej(r.error); };
+      r.readAsDataURL(data instanceof Blob ? data : new Blob([data]));
+    });
+  }
+
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    if (sending) return;
+    var problem = validate();
+    if (problem) {
+      say('error', 'Not sent yet', problem.text);
+      if (problem.node && problem.node.focus) { problem.node.scrollIntoView({ block: 'center' }); problem.node.focus({ preventScroll: true }); }
+      return;
+    }
+    if (!ENDPOINT) {
+      say('error', 'Online submission is not switched on yet',
+        'Your combined PDF is ready. Download it from step 4, then send it with your title page and cover letter through the journal’s submission form.',
+        '<a href="' + FALLBACK_FORM + '">Open the submission form</a>');
+      return;
+    }
+    if (form.elements.website.value) return;   // spam trap
+
+    var sendBtn = $('send');
+    sending = true; sendBtn.disabled = true; sendBtn.textContent = 'Sending…';
+    say('', '');
+    try {
+      var fields = {};
+      ['name', 'email', 'affiliation', 'orcid', 'title', 'type', 'authors', 'abstract', 'keywords', 'reviewers']
+        .forEach(function (k) { fields[k] = form.elements[k].value.trim(); });
+      var out = [{ slot: 'review', name: safeName(fields.title) + '-review.pdf', type: 'application/pdf', data: await b64(merged.bytes) }];
+      var keep = slots().filter(function (s) { return s.dataset.merge === 'no'; });
+      for (var i = 0; i < keep.length; i++) {
+        var arr = files[keep[i].dataset.slot];
+        for (var j = 0; j < arr.length; j++) {
+          out.push({ slot: keep[i].dataset.slot, name: arr[j].name, type: arr[j].type || 'application/octet-stream', data: await b64(arr[j]) });
+        }
+      }
+      var payload = {
+        fields: fields,
+        parts: merged.parts.map(function (p) { return { label: p.label, name: p.name, from: p.from, to: p.to }; }),
+        pages: merged.pages,
+        files: out
+      };
+      var res = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+      var data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'The server did not accept the submission.');
+      say('ok', 'Manuscript received: ' + data.id,
+        'Thank you. A confirmation has been emailed to ' + fields.email + '. Please quote ' + data.id + ' in any correspondence with the editorial office.');
+      Array.prototype.forEach.call(form.querySelectorAll('input,select,textarea,button'), function (f) { f.disabled = true; });
+      sendBtn.textContent = 'Submitted';
+    } catch (err) {
+      say('error', 'Your manuscript was not sent',
+        (err && err.message ? err.message + ' ' : '') + 'Check your connection and try again. Nothing on this page has been lost.',
+        'If it keeps failing, <a href="' + FALLBACK_FORM + '">use the Google Form</a> instead.');
+      sendBtn.disabled = false; sendBtn.textContent = 'Submit manuscript';
+    } finally {
+      sending = false;
+    }
+  });
+})();

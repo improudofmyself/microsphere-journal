@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Submit a manuscript · Microsphere</title>
-<meta name="description" content="Submit a manuscript to Microsphere: required files, checklist and the online submission form.">
+<meta name="description" content="Submit a manuscript to Microsphere: required files, checklist and the online submission form, which combines your files into one PDF for you to check.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 30 30%27%3E%3Ccircle cx=%2715%27 cy=%2715%27 r=%2713%27 fill=%27%231d7d80%27/%3E%3Ccircle cx=%2711%27 cy=%2711%27 r=%275%27 fill=%27%239fd8d2%27/%3E%3Ccircle cx=%2723%27 cy=%277%27 r=%274%27 fill=%27%23ff5a4e%27/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="submit.css">
 </head>
 <body>
 <header><div class="wrap">
@@ -17,29 +18,71 @@
   <a class="btn" href="submit.html">Submit</a>
 </div></header>
 <main>
-<section class="band ptitle"><div class="wrap"><h1>Submit a manuscript</h1><p>Microsphere does not charge a submission fee, and the article processing charge is waived until July 2027. Authors are requested to prepare the files listed below before proceeding to the online submission system.</p></div></section>
+<section class="band ptitle"><div class="wrap"><h1>Submit a manuscript</h1><p>Microsphere does not charge a submission fee, and the article processing charge is waived until July 2027. Prepare your files as PDFs, fill in the form below, and check the combined PDF before you submit.</p></div></section>
 <section class="band two"><div class="wrap">
  <div class="prose">
-  <h2>Files to upload</h2>
-  <div class="files">
-   <div><b>Manuscript</b><span>Required. An editable Word or LaTeX file, fully anonymised for double-blind review.</span></div>
-   <div><b>Title page</b><span>Required. The title, the names and affiliations of all authors, and the corresponding author's email address.</span></div>
-   <div><b>Cover letter</b><span>Required. A statement of the significance of the work and its suitability for Microsphere, with suggested reviewers where appropriate.</span></div>
-   <div><b>Main figures</b><span>Required where applicable. One file per figure in TIFF, PNG or PDF format, at a resolution of at least 300 dpi.</span></div>
-   <div><b>Tables</b><span>Required where applicable. Editable Word or Excel files, one per table.</span></div>
-   <div><b>Supplementary figures and tables</b><span>Optional. Supplied as a single combined PDF or as individual files.</span></div>
-   <div><b>Supplementary data</b><span>Optional. Datasets, code or other supporting files, compressed into a single archive where numerous.</span></div>
-  </div>
-  <h2>Before you submit</h2>
-  <ul class="check">
-   <li>The manuscript follows the <a href="authors.html">guide for authors</a>.</li>
-   <li>Author names and affiliations appear only on the title page.</li>
-   <li>All authors have read and approved the submitted version.</li>
-   <li>The work has not been published previously and is not under consideration elsewhere.</li>
-   <li>Statements on funding, competing interests and data availability are included.</li>
-  </ul>
-  <p style="margin-top:28px"><a class="btn" id="formlink" href="https://docs.google.com/forms/d/e/1FAIpQLSfeiC7wSyWRHwF--OvegQD_eZt93898d7-E0no-5iwc0tMK5w/viewform">Submit your manuscript</a></p>
-  <p class="note">The submission form opens in Google Forms. Uploading files requires signing in with a Google account.</p>
+  <h2>How online submission works</h2>
+  <p>Fill in the details below and upload your files as PDFs. Your browser combines the manuscript, figures, tables and supplementary material into one review PDF, in the order you choose. Check the combined PDF page by page, then submit. Nothing is sent until you press <b>Submit manuscript</b>.</p>
+  <p>The title page and cover letter are kept as separate files and are not merged, because the review PDF goes to reviewers under double-blind review. Make sure no author names or affiliations appear in the manuscript, figures or tables.</p>
+
+  <form id="sub" class="sub" novalidate>
+   <fieldset>
+    <legend>1. Corresponding author</legend>
+    <div class="row2">
+     <label>Full name<input name="name" required autocomplete="name"></label>
+     <label>Email<input name="email" type="email" required autocomplete="email"></label>
+    </div>
+    <label>Affiliation<input name="affiliation" required autocomplete="organization"></label>
+    <label>ORCID iD <small>optional</small><input name="orcid" placeholder="0000-0002-1825-0097" pattern="\d{4}-\d{4}-\d{4}-\d{3}[\dX]"></label>
+   </fieldset>
+
+   <fieldset>
+    <legend>2. Manuscript details</legend>
+    <label>Manuscript title<input name="title" required></label>
+    <label>Article type<select name="type" required><option value="">Choose…</option><option>Research article</option><option>Review</option><option>Short communication</option><option>Methods</option></select></label>
+    <label>All authors and their affiliations <small>in the order they should appear</small><textarea name="authors" rows="3" required></textarea></label>
+    <label>Abstract <small>up to 250 words</small><textarea name="abstract" rows="6" required></textarea><span class="count" id="wc">0 words</span></label>
+    <label>Keywords <small>four to six, separated by commas</small><input name="keywords" required></label>
+    <label>Suggested reviewers <small>optional: name, affiliation and email of up to three</small><textarea name="reviewers" rows="3"></textarea></label>
+   </fieldset>
+
+   <fieldset>
+    <legend>3. Files</legend>
+    <p class="hint">PDF files, plus PNG or JPG images for figures. Export Word or LaTeX documents to PDF first. Up to 30 MB in total.</p>
+    <div class="slot" data-slot="titlepage" data-merge="no" data-req="1" data-accept="pdf"><b>Title page</b><span>Required. Kept separate, not merged.</span></div>
+    <div class="slot" data-slot="cover" data-merge="no" data-req="1" data-accept="pdf"><b>Cover letter</b><span>Required. Kept separate, not merged.</span></div>
+    <div class="slot" data-slot="manuscript" data-merge="yes" data-req="1" data-accept="pdf"><b>Manuscript</b><span>Required. Anonymised PDF. First in the review PDF.</span></div>
+    <div class="slot" data-slot="figures" data-item="Figure" data-merge="yes" data-multi="1" data-accept="pdf img"><b>Figures</b><span>One file per figure, PDF, PNG or JPG. Use the arrows to set the order.</span></div>
+    <div class="slot" data-slot="tables" data-item="Table" data-merge="yes" data-multi="1" data-accept="pdf"><b>Tables</b><span>PDF, one per table.</span></div>
+    <div class="slot" data-slot="supp" data-item="Supplementary file" data-merge="yes" data-multi="1" data-accept="pdf img"><b>Supplementary figures and tables</b><span>Optional. Added at the end of the review PDF.</span></div>
+    <div class="slot" data-slot="source" data-merge="no" data-accept="any"><b>Editable source file</b><span>Optional. Word, LaTeX or a .zip of them, sent as is. Required later if the manuscript is accepted.</span></div>
+    <p class="total" id="total"></p>
+   </fieldset>
+
+   <fieldset>
+    <legend>4. Check the combined PDF</legend>
+    <p class="hint">Build the review PDF and look through every page. If anything is out of order or missing, change the files above and build it again.</p>
+    <button type="button" class="btn" id="build">Build combined PDF</button>
+    <div id="preview" class="preview" hidden>
+     <div class="pvbar"><span id="pvinfo"></span><a id="pvopen" target="_blank" rel="noopener">Open in a new tab</a><a id="pvdl" download>Download</a></div>
+     <ol id="pvparts" class="pvparts"></ol>
+     <iframe id="pvframe" title="Combined review PDF"></iframe>
+    </div>
+   </fieldset>
+
+   <fieldset>
+    <legend>5. Declarations and submission</legend>
+    <label class="tick"><input type="checkbox" name="d1" required> The manuscript follows the <a href="authors.html">guide for authors</a>, and author names and affiliations appear only on the title page.</label>
+    <label class="tick"><input type="checkbox" name="d2" required> All authors have read and approved the submitted version.</label>
+    <label class="tick"><input type="checkbox" name="d3" required> The work has not been published previously and is not under consideration elsewhere.</label>
+    <label class="tick"><input type="checkbox" name="d4" required> Statements on funding, competing interests and data availability are included in the manuscript.</label>
+    <label class="tick"><input type="checkbox" name="checked" id="checked" required disabled> I have checked the combined PDF and it is complete and in the right order.</label>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p><button type="submit" class="btn" id="send">Submit manuscript</button></p>
+    <div id="msg" class="msg" role="status" aria-live="polite"></div>
+   </fieldset>
+  </form>
+  <p class="note" id="fallback">Having trouble? You can still <a href="https://docs.google.com/forms/d/e/1FAIpQLSfeiC7wSyWRHwF--OvegQD_eZt93898d7-E0no-5iwc0tMK5w/viewform">submit through Google Forms</a>.</p>
  </div>
  <aside>
   <h3>The editorial process</h3>
@@ -61,6 +104,8 @@
 </div>
 <div class="wrap legal">Microsphere · E-ISSN 2583-5327 · © 2026 INSCR and Phixgen Pvt Ltd. Content published under CC BY 4.0 unless stated otherwise.</div>
 </footer>
+<script src="vendor/pdf-lib.min.js"></script>
+<script src="submit.js"></script>
 
 </body>
 </html>
