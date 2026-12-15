@@ -7,7 +7,7 @@
   // Paste the web app URL from tools/submission-backend.gs here (ends in /exec).
   // While it is empty, authors can build and check the combined PDF, and the
   // form points them to the Google Form to send it.
-  var ENDPOINT = '';
+  var ENDPOINT = 'https://script.google.com/macros/s/AKfycbyYhjT14kiqZoXC-h2vY1EH3XBa8XbFD4uBLBj2l21QTGyLMl6ZB7Sdo0byD9DO637pcA/exec';
   var MAX_TOTAL = 30 * 1024 * 1024;   // bytes, all uploads together
   var MAX_ABSTRACT_WORDS = 250;
   var FALLBACK_FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSfeiC7wSyWRHwF--OvegQD_eZt93898d7-E0no-5iwc0tMK5w/viewform';
