@@ -70,3 +70,7 @@ Upload a square photo of about 240 × 240 pixels to the `images/` folder, named 
 
 - Utkarsh Sood's board entry (photo is in `images/`)
 
+
+## Search engines
+
+`sitemap.xml` lists every page and article PDF so Google can find them, and `robots.txt` points Google to it. When you add a new issue, add a line for each new PDF to `sitemap.xml` (or ask Claude to). Leave `robots.txt` and the `canonical` and `og:` tags at the top of each page as they are.
