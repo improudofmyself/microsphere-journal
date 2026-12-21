@@ -40,6 +40,7 @@ If something breaks, open the file's **History**, pick the last good version, an
 | Custom domain | `CNAME`: leave this file as it is |
 | Scripts that build the Google Forms, and the submission backend | the `tools/` folder |
 | PDF merging library used by the submission form | `vendor/pdf-lib.min.js`: leave as it is |
+| Visit counter in the footer | `counter.js` |
 
 ## 3. Adding a new issue (the routine task)
 
