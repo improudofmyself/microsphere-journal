@@ -97,3 +97,5 @@ ul.check{padding-left:1.2em}
 .person .ids{display:block;margin-top:6px;font-size:14px}.ids a{color:var(--accInk)}
 .person .role{display:block;color:var(--accInk);font-weight:600;font-size:14px}
 @media(max-width:600px){header nav{flex-wrap:wrap;overflow:visible}header nav a{padding:8px 10px}}
+.visits{justify-self:end;white-space:nowrap}
+@media(max-width:600px){.visits{justify-self:start}}
