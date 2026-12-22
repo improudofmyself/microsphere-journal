@@ -21,86 +21,112 @@
 <header><div class="wrap">
   <a class="logo" href="index.html"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><defs><radialGradient id="lg" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#9fd8d2"/><stop offset="1" stop-color="#1d7d80"/></radialGradient></defs><circle cx="15" cy="15" r="13" fill="url(#lg)"/><circle cx="23" cy="7" r="4" fill="#ff5a4e"/></svg>Microsphere</a>
   <nav aria-label="Main"><a href="index.html">Home</a><a href="archive.html">Issues</a><a href="about.html">About</a><a href="board.html">Editorial board</a><a href="authors.html">For authors</a></nav>
-  <a class="btn" href="submit.html">Submit</a>
+  <a class="btn" href="submit.html" aria-current="page">Submit</a>
 </div></header>
 <main>
-<section class="band ptitle"><div class="wrap"><h1>Submit a manuscript</h1><p>Microsphere does not charge a submission fee, and the article processing charge is waived until July 2027. Prepare your files as PDFs, fill in the form below, and check the combined PDF before you submit.</p></div></section>
-<section class="band two"><div class="wrap">
- <div class="prose">
-  <h2>How online submission works</h2>
-  <p>Fill in the details below and upload your files as PDFs. Your browser combines the manuscript, figures, tables and supplementary material into one review PDF, in the order you choose. Check the combined PDF page by page, then submit. Nothing is sent until you press <b>Submit manuscript</b>.</p>
-  <p>The title page and cover letter are kept as separate files and are not merged, because the review PDF goes to reviewers under double-blind review. Make sure no author names or affiliations appear in the manuscript, figures or tables.</p>
+<section class="band ptitle subhero"><div class="wrap">
+ <p class="kicker">Online submission system</p>
+ <h1>Submit a manuscript</h1>
+ <p>Send your work to Microsphere in one sitting. Upload your files, check the combined review PDF page by page, and submit. You receive a manuscript reference at once.</p>
+ <ul class="chips">
+  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 14.6-4.3-4.3 1.4-1.4 2.9 2.9 6-6 1.4 1.4-7.4 7.4Z"/></svg>No submission fee</li>
+  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 14.6-4.3-4.3 1.4-1.4 2.9 2.9 6-6 1.4 1.4-7.4 7.4Z"/></svg>APC waived until July 2027</li>
+  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 14.6-4.3-4.3 1.4-1.4 2.9 2.9 6-6 1.4 1.4-7.4 7.4Z"/></svg>Double-blind peer review</li>
+  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 14.6-4.3-4.3 1.4-1.4 2.9 2.9 6-6 1.4 1.4-7.4 7.4Z"/></svg>First decision in 4 to 6 weeks</li>
+ </ul>
+</div></section>
 
+<nav class="stepper" id="stepper" aria-label="Submission steps"><div class="wrap"><ol>
+ <li data-step="1"><a href="#s1"><i>1</i><span>Author</span></a></li>
+ <li data-step="2"><a href="#s2"><i>2</i><span>Manuscript</span></a></li>
+ <li data-step="3"><a href="#s3"><i>3</i><span>Files</span></a></li>
+ <li data-step="4"><a href="#s4"><i>4</i><span>Review PDF</span></a></li>
+ <li data-step="5"><a href="#s5"><i>5</i><span>Submit</span></a></li>
+</ol><div class="bar"><b id="stepbar"></b></div></div></nav>
+
+<section class="band two subwrap"><div class="wrap">
+ <div>
   <form id="sub" class="sub" novalidate>
-   <fieldset>
-    <legend>1. Corresponding author</legend>
+   <section class="card" id="s1" data-step="1">
+    <header><i>1</i><div><h2>Corresponding author</h2><p>The person the editorial office will write to about this manuscript.</p></div></header>
     <div class="row2">
      <label>Full name<input name="name" required autocomplete="name"></label>
      <label>Email<input name="email" type="email" required autocomplete="email"></label>
     </div>
     <label>Affiliation<input name="affiliation" required autocomplete="organization"></label>
     <label>ORCID iD <small>optional</small><input name="orcid" placeholder="0000-0002-1825-0097" pattern="\d{4}-\d{4}-\d{4}-\d{3}[\dX]"></label>
-   </fieldset>
+   </section>
 
-   <fieldset>
-    <legend>2. Manuscript details</legend>
+   <section class="card" id="s2" data-step="2">
+    <header><i>2</i><div><h2>Manuscript details</h2><p>These details go to the handling editor and are not shown to reviewers alongside author names.</p></div></header>
     <label>Manuscript title<input name="title" required></label>
     <label>Article type<select name="type" required><option value="">Choose…</option><option>Research article</option><option>Review</option><option>Short communication</option><option>Methods</option></select></label>
     <label>All authors and their affiliations <small>in the order they should appear</small><textarea name="authors" rows="3" required></textarea></label>
-    <label>Abstract <small>up to 250 words</small><textarea name="abstract" rows="6" required></textarea><span class="count" id="wc">0 words</span></label>
+    <label>Abstract <small>up to 250 words</small><textarea name="abstract" rows="6" required></textarea><span class="count" id="wc">0 of 250 words</span></label>
     <label>Keywords <small>four to six, separated by commas</small><input name="keywords" required></label>
     <label>Suggested reviewers <small>optional: name, affiliation and email of up to three</small><textarea name="reviewers" rows="3"></textarea></label>
-   </fieldset>
+   </section>
 
-   <fieldset>
-    <legend>3. Files</legend>
-    <p class="hint">PDF files, plus PNG or JPG images for figures. Export Word or LaTeX documents to PDF first. Up to 30 MB in total.</p>
-    <div class="slot" data-slot="titlepage" data-merge="no" data-req="1" data-accept="pdf"><b>Title page</b><span>Required. Kept separate, not merged.</span></div>
-    <div class="slot" data-slot="cover" data-merge="no" data-req="1" data-accept="pdf"><b>Cover letter</b><span>Required. Kept separate, not merged.</span></div>
-    <div class="slot" data-slot="manuscript" data-merge="yes" data-req="1" data-accept="pdf"><b>Manuscript</b><span>Required. Anonymised PDF. First in the review PDF.</span></div>
-    <div class="slot" data-slot="figures" data-item="Figure" data-merge="yes" data-multi="1" data-accept="pdf img"><b>Figures</b><span>One file per figure, PDF, PNG or JPG. Use the arrows to set the order.</span></div>
-    <div class="slot" data-slot="tables" data-item="Table" data-merge="yes" data-multi="1" data-accept="pdf"><b>Tables</b><span>PDF, one per table.</span></div>
-    <div class="slot" data-slot="supp" data-item="Supplementary file" data-merge="yes" data-multi="1" data-accept="pdf img"><b>Supplementary figures and tables</b><span>Optional. Added at the end of the review PDF.</span></div>
-    <div class="slot" data-slot="source" data-merge="no" data-accept="any"><b>Editable source file</b><span>Optional. Word, LaTeX or a .zip of them, sent as is. Required later if the manuscript is accepted.</span></div>
-    <p class="total" id="total"></p>
-   </fieldset>
+   <section class="card" id="s3" data-step="3">
+    <header><i>3</i><div><h2>Files</h2><p>PDF files, plus PNG or JPG images for figures. Export Word or LaTeX documents to PDF first. Up to 30 MB in total.</p></div></header>
+    <h3 class="group">Kept separate from the review PDF</h3>
+    <div class="slot" data-slot="titlepage" data-merge="no" data-req="1" data-accept="pdf"><b>Title page</b><span>Title, all authors with affiliations, and the corresponding author's email.</span></div>
+    <div class="slot" data-slot="cover" data-merge="no" data-req="1" data-accept="pdf"><b>Cover letter</b><span>The significance of the work and its fit for Microsphere.</span></div>
+    <h3 class="group">Combined into the review PDF, in this order</h3>
+    <div class="slot" data-slot="manuscript" data-merge="yes" data-req="1" data-accept="pdf"><b>Manuscript</b><span>Anonymised: no author names or affiliations.</span></div>
+    <div class="slot" data-slot="figures" data-merge="yes" data-multi="1" data-item="Figure" data-accept="pdf img"><b>Figures</b><span>One file per figure. Use the arrows to set the order.</span></div>
+    <div class="slot" data-slot="tables" data-merge="yes" data-multi="1" data-item="Table" data-accept="pdf"><b>Tables</b><span>One PDF per table.</span></div>
+    <div class="slot" data-slot="supp" data-merge="yes" data-multi="1" data-item="Supplementary file" data-accept="pdf img"><b>Supplementary figures and tables</b><span>Optional. Added at the end.</span></div>
+    <h3 class="group">Optional</h3>
+    <div class="slot" data-slot="source" data-merge="no" data-accept="any"><b>Editable source file</b><span>Word, LaTeX or a .zip of them, sent as is. Needed later if the manuscript is accepted.</span></div>
+    <div class="total" id="total"><span id="totaltxt">No files yet</span><div class="meter"><b id="totalbar"></b></div></div>
+   </section>
 
-   <fieldset>
-    <legend>4. Check the combined PDF</legend>
-    <p class="hint">Build the review PDF and look through every page. If anything is out of order or missing, change the files above and build it again.</p>
-    <button type="button" class="btn" id="build">Build combined PDF</button>
+   <section class="card" id="s4" data-step="4">
+    <header><i>4</i><div><h2>Check the review PDF</h2><p>This is exactly what reviewers will receive. Look through every page. If anything is missing or out of order, change the files above and build it again.</p></div></header>
+    <div class="buildrow"><button type="button" class="btn" id="build"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h10l6 6v10H4V4Zm9 1.5V11h5.5L13 5.5ZM7 14h10v2H7v-2Zm0 3h7v2H7v-2Z"/></svg><span>Build review PDF</span></button><span class="buildnote" id="buildnote">Combines the manuscript, figures, tables and supplementary files.</span></div>
     <div id="preview" class="preview" hidden>
-     <div class="pvbar"><span id="pvinfo"></span><a id="pvopen" target="_blank" rel="noopener">Open in a new tab</a><a id="pvdl" download>Download</a></div>
-     <ol id="pvparts" class="pvparts"></ol>
-     <iframe id="pvframe" title="Combined review PDF"></iframe>
+     <div class="pvbar"><div><b id="pvinfo"></b><span id="pvsize"></span></div><div class="pvacts"><a id="pvopen" class="lnk" target="_blank" rel="noopener">Open full PDF</a><a id="pvdl" class="lnk" download>Download</a></div></div>
+     <div id="thumbs" class="thumbs"></div>
     </div>
-   </fieldset>
+   </section>
 
-   <fieldset>
-    <legend>5. Declarations and submission</legend>
-    <label class="tick"><input type="checkbox" name="d1" required> The manuscript follows the <a href="authors.html">guide for authors</a>, and author names and affiliations appear only on the title page.</label>
-    <label class="tick"><input type="checkbox" name="d2" required> All authors have read and approved the submitted version.</label>
-    <label class="tick"><input type="checkbox" name="d3" required> The work has not been published previously and is not under consideration elsewhere.</label>
-    <label class="tick"><input type="checkbox" name="d4" required> Statements on funding, competing interests and data availability are included in the manuscript.</label>
-    <label class="tick"><input type="checkbox" name="checked" id="checked" required disabled> I have checked the combined PDF and it is complete and in the right order.</label>
+   <section class="card" id="s5" data-step="5">
+    <header><i>5</i><div><h2>Declarations and submission</h2><p>Confirm the following on behalf of all authors.</p></div></header>
+    <label class="tick"><input type="checkbox" name="d1" required><span>The manuscript follows the <a href="authors.html">guide for authors</a>, and author names and affiliations appear only on the title page.</span></label>
+    <label class="tick"><input type="checkbox" name="d2" required><span>All authors have read and approved the submitted version.</span></label>
+    <label class="tick"><input type="checkbox" name="d3" required><span>The work has not been published previously and is not under consideration elsewhere.</span></label>
+    <label class="tick"><input type="checkbox" name="d4" required><span>Statements on funding, competing interests and data availability are included in the manuscript.</span></label>
+    <label class="tick strong"><input type="checkbox" name="checked" id="checked" required disabled><span>I have checked the review PDF, and it is complete and in the right order. <em id="checkedhint">Build the review PDF in step 4 first.</em></span></label>
     <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-    <p><button type="submit" class="btn" id="send">Submit manuscript</button></p>
+    <div class="sendrow"><button type="submit" class="btn big" id="send"><span>Submit manuscript</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h12.2l-5.6-5.6L13 5l8 8-8 8-1.4-1.4 5.6-5.6H5v-2Z"/></svg></button><span class="secure"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-4Zm-1 15-4-4 1.4-1.4 2.6 2.6 5.6-5.6L18 9l-7 7Z"/></svg>Sent securely to the editorial office only</span></div>
     <div id="msg" class="msg" role="status" aria-live="polite"></div>
-   </fieldset>
+   </section>
   </form>
-  <p class="note" id="fallback">Having trouble? You can still <a href="https://docs.google.com/forms/d/e/1FAIpQLSfeiC7wSyWRHwF--OvegQD_eZt93898d7-E0no-5iwc0tMK5w/viewform">submit through Google Forms</a>.</p>
+
+  <div id="done" class="receipt" hidden tabindex="-1"></div>
  </div>
- <aside>
+
+ <aside class="side">
   <h3>The editorial process</h3>
-  <dl>
-   <dt>Acknowledgement</dt><dd>The corresponding author receives confirmation of receipt</dd>
-   <dt>Quality check</dt><dd>In-house technical check and assessment by an Editorial Board member</dd>
-   <dt>Peer review</dt><dd>Peer reviewed</dd>
-   <dt>Decision</dt><dd>First decision within four to six weeks of submission</dd>
-   <dt>Charges</dt><dd>No charges. The APC is waived until July 2027</dd>
-  </dl>
+  <ol class="tl">
+   <li><b>Acknowledgement</b><span>Your manuscript reference arrives by email straight away</span></li>
+   <li><b>Quality check</b><span>In-house technical check and assessment by an Editorial Board member</span></li>
+   <li><b>Peer review</b><span>Double-blind review by independent experts</span></li>
+   <li><b>Decision</b><span>First decision within four to six weeks of submission</span></li>
+  </ol>
+  <div class="sidebox"><b>Charges</b><span>None. The article processing charge is waived until July 2027.</span></div>
+  <div class="sidebox"><b>Before you start</b><span>Have your files ready as PDFs, and read the <a href="authors.html">guide for authors</a>.</span></div>
+  <p class="note" id="fallback">Having trouble? You can still <a href="https://docs.google.com/forms/d/e/1FAIpQLSfeiC7wSyWRHwF--OvegQD_eZt93898d7-E0no-5iwc0tMK5w/viewform">submit through Google Forms</a>.</p>
  </aside>
 </div></section>
+
+<div class="lightbox" id="lb" hidden role="dialog" aria-modal="true" aria-label="Page preview">
+ <button type="button" class="lbx" id="lbclose" aria-label="Close">×</button>
+ <button type="button" class="lbnav prev" id="lbprev" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button>
+ <figure><canvas id="lbcanvas"></canvas><figcaption id="lbcap"></figcaption></figure>
+ <button type="button" class="lbnav next" id="lbnext" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg></button>
+</div>
 </main>
 <footer class="band"><div class="wrap">
   <div><a class="logo" href="index.html" style="color:#fff">Microsphere</a><p>Published by INSCR and Phixgen Pvt Ltd.</p></div>
