@@ -14,7 +14,7 @@
 // After editing this script later, use Deploy > Manage deployments > Edit > Version: New version,
 // so that the URL stays the same.
 
-var EDITORIAL_EMAIL = '';            // e.g. 'editor@microspherejournal.org'. Empty: the script owner's address.
+var EDITORIAL_EMAIL = 'editor@microspherejournal.org'; // Receives new submissions. Empty: the script owner's address.
 var JOURNAL = 'Microsphere';
 var MAX_BYTES = 32 * 1024 * 1024;    // all decoded files together
 var SLOTS = { review: 'Review PDF (merged)', titlepage: 'Title page', cover: 'Cover letter', source: 'Editable source' };
