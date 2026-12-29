@@ -1447,7 +1447,7 @@ function file_(fileId, name) {
 // Goes to whoever takes the office's notices for this paper: see contact_.
 function tellProduction_(id, rec, p, text, button) {
   var to = rec.demo ? p.email : (contact_(p).email || officeEmail_());
-  sendToAuthor(letter_({ to: to, replyTo: officeEmail_(), subject: (rec.demo ? '[TEST, office] ' : '[') + JOURNAL + '] ' + id + ': ' + STAGES[rec.stage].label.toLowerCase(),
+  sendToAuthor(letter_({ to: to, replyTo: officeEmail_(), subject: (rec.demo ? '[TEST, office] ' : '') + '[' + JOURNAL + '] ' + id + ': ' + STAGES[rec.stage].label.toLowerCase(),
     paras: [text, 'Reference: ' + id + '\nTitle: ' + p.title], button: [button, officeLink_(id)] }));
 }
 
