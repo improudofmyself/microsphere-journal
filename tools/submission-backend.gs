@@ -29,6 +29,7 @@
 var EDITORIAL_EMAIL = 'editor@microspherejournal.org'; // Receives new submissions. Empty: the script owner's address.
 var FROM_EMAIL = 'editor@microspherejournal.org';      // Zoho mailbox that emails to authors come from.
 var JOURNAL = 'Microsphere';
+var SENDER_NAME = 'Editorial Office, ' + JOURNAL;   // Shown as the sender of emails to authors.
 var MAX_BYTES = 32 * 1024 * 1024;    // all decoded files together
 var MAX_AUTHOR_EMAILS = 60;          // most co-authors emailed for one submission
 // The form no longer asks for a title page. One sent from an older copy of the page is still saved.
@@ -130,7 +131,7 @@ function doPost(e) {
     sendToAuthor({
       to: f.email,
       replyTo: office,
-      name: JOURNAL + ' editorial office',
+      name: SENDER_NAME,
       subject: JOURNAL + ': manuscript received (' + id + ')',
       body: 'Dear ' + f.name + ',\n\nThank you for submitting your manuscript to ' + JOURNAL + '.\n\n' +
         'Reference: ' + id + '\nTitle: ' + f.title + '\nArticle type: ' + f.type + '\n\n' +
@@ -167,7 +168,7 @@ function notifyCoauthors(authors, f, id, office) {
       sendToAuthor({
         to: to,
         replyTo: office,
-        name: JOURNAL + ' editorial office',
+        name: SENDER_NAME,
         subject: JOURNAL + ': manuscript submitted with you as an author (' + id + ')',
         body: 'Dear ' + (name || 'author') + ',\n\n' +
           'A manuscript that lists you as an author has been submitted to ' + JOURNAL + '.\n\n' +
@@ -264,9 +265,19 @@ function zohoSend(m) {
     if (Array.isArray(d)) d = d[0];
     return { storeName: d.storeName, attachmentPath: d.attachmentPath, attachmentName: d.attachmentName };
   });
-  var msg = { fromAddress: FROM_EMAIL, toAddress: m.to, subject: m.subject, content: m.body, mailFormat: 'plaintext' };
+  // The quotes are needed because the name has a comma in it.
+  var msg = { fromAddress: '"' + SENDER_NAME + '" <' + FROM_EMAIL + '>', toAddress: m.to, subject: m.subject, content: m.body, mailFormat: 'plaintext' };
   if (files.length) msg.attachments = files;
-  zohoCall('post', '/messages', msg);
+  try {
+    zohoCall('post', '/messages', msg);
+  } catch (err) {
+    if (!(err.http >= 400 && err.http < 500)) throw err;   // it may have been sent: do not repeat it here
+    // Zoho does not document a name in this field. If it refuses one, send with the address alone,
+    // which shows the display name set in Zoho Mail.
+    console.error('Zoho refused the sender name: ' + err.message);
+    msg.fromAddress = FROM_EMAIL;
+    zohoCall('post', '/messages', msg);
+  }
 }
 
 // Call the Zoho Mail API. An empty path lists the accounts; an array payload is a file's bytes.
@@ -287,8 +298,10 @@ function zohoCall(method, path, payload) {
   try { out = JSON.parse(res.getContentText()); } catch (ignore) {}
   var status = out.status || {};
   if (http >= 300 || Number(status.code) >= 300 || !out.status) {
-    throw new Error('Zoho Mail answered ' + http + ' ' + (status.description || '') + ' ' +
+    var error = new Error('Zoho Mail answered ' + http + ' ' + (status.description || '') + ' ' +
       ((out.data && (out.data.moreInfo || out.data.errorCode)) || ''));
+    error.http = http >= 300 ? http : Number(status.code);
+    throw error;
   }
   return out;
 }
