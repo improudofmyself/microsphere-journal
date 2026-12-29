@@ -11,11 +11,25 @@
 //     Execute as: Me.  Who has access: Anyone.  Click Deploy and copy the Web app URL (it ends in /exec).
 //  5. Paste that URL into ENDPOINT at the top of submit.js (or send it to Claude to do it).
 //
+// To send authors' emails from the journal's own address (Zoho Mail) instead of your Gmail:
+//  1. At https://api-console.zoho.com, signed in as the journal's mailbox, add a "Self Client".
+//  2. In this project's Project Settings > Script properties, add ZOHO_CLIENT_ID and ZOHO_CLIENT_SECRET
+//     from its Client Secret tab. Never write them in this file, which is public on GitHub.
+//  3. In the Self Client's Generate Code tab, use the scope
+//     ZohoMail.messages.CREATE,ZohoMail.accounts.READ
+//     and add the code it gives as the script property ZOHO_CODE. It expires in minutes.
+//  4. Run the function "connectZoho" and allow the new permission. It sends you a test email.
+//  5. Deploy a new version, as below. Run connectZoho before deploying: until the new permission is
+//     allowed, the deployed form cannot work.
+// If Zoho is not connected or refuses an email, that email is sent from the script owner's Gmail instead.
+//
 // After editing this script later, use Deploy > Manage deployments > Edit > Version: New version,
 // so that the URL stays the same.
 
 var EDITORIAL_EMAIL = 'editor@microspherejournal.org'; // Receives new submissions. Empty: the script owner's address.
+var FROM_EMAIL = 'editor@microspherejournal.org';      // Zoho mailbox that emails to authors come from.
 var JOURNAL = 'Microsphere';
+var SENDER_NAME = 'Editorial Office, ' + JOURNAL;   // Shown as the sender of emails to authors.
 var MAX_BYTES = 32 * 1024 * 1024;    // all decoded files together
 var MAX_AUTHOR_EMAILS = 60;          // most co-authors emailed for one submission
 // The form no longer asks for a title page. One sent from an older copy of the page is still saved.
@@ -43,7 +57,8 @@ function setup() {
 }
 
 function doGet() {
-  return json({ ok: true, service: JOURNAL + ' submissions' });
+  // "sender" says which route is set up, so the deployed version can be checked from outside.
+  return json({ ok: true, service: JOURNAL + ' submissions', sender: zohoConnected() ? 'journal' : 'google' });
 }
 
 function doPost(e) {
@@ -113,10 +128,10 @@ function doPost(e) {
         saved.map(function (s) { return '- ' + SLOTS[s.slot] + ': ' + s.file.getName(); }).join('\n')
     });
 
-    MailApp.sendEmail({
+    sendToAuthor({
       to: f.email,
       replyTo: office,
-      name: JOURNAL + ' editorial office',
+      name: SENDER_NAME,
       subject: JOURNAL + ': manuscript received (' + id + ')',
       body: 'Dear ' + f.name + ',\n\nThank you for submitting your manuscript to ' + JOURNAL + '.\n\n' +
         'Reference: ' + id + '\nTitle: ' + f.title + '\nArticle type: ' + f.type + '\n\n' +
@@ -150,10 +165,10 @@ function notifyCoauthors(authors, f, id, office) {
     try {
       if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) throw new Error('invalid address');
       if (count >= MAX_AUTHOR_EMAILS || count >= quota) throw new Error('email limit reached');
-      MailApp.sendEmail({
+      sendToAuthor({
         to: to,
         replyTo: office,
-        name: JOURNAL + ' editorial office',
+        name: SENDER_NAME,
         subject: JOURNAL + ': manuscript submitted with you as an author (' + id + ')',
         body: 'Dear ' + (name || 'author') + ',\n\n' +
           'A manuscript that lists you as an author has been submitted to ' + JOURNAL + '.\n\n' +
@@ -171,6 +186,147 @@ function notifyCoauthors(authors, f, id, office) {
     }
   });
   return { count: count, missed: missed };
+}
+
+// Send from the journal's Zoho mailbox. If that fails, send from the script owner's Gmail, so that
+// an author always gets the email. m takes the same fields as MailApp.sendEmail.
+function sendToAuthor(m) {
+  if (zohoConnected()) {
+    try {
+      zohoSend(m);
+      return;
+    } catch (err) {
+      console.error('Zoho could not send, using Gmail instead: ' + err.message);
+    }
+  }
+  MailApp.sendEmail(m);
+}
+
+function zohoConnected() {
+  var p = PropertiesService.getScriptProperties();
+  return !!(p.getProperty('ZOHO_REFRESH_TOKEN') && p.getProperty('ZOHO_ACCOUNT_ID'));
+}
+
+// Run once by hand, after adding the three ZOHO_ script properties (see the top of this file).
+function connectZoho() {
+  var p = PropertiesService.getScriptProperties();
+  var id = String(p.getProperty('ZOHO_CLIENT_ID') || '').trim();
+  var secret = String(p.getProperty('ZOHO_CLIENT_SECRET') || '').trim();
+  var code = String(p.getProperty('ZOHO_CODE') || '').trim();
+  if (!id || !secret) throw new Error('Add ZOHO_CLIENT_ID and ZOHO_CLIENT_SECRET in Project Settings > Script properties.');
+  if (code) {
+    // An account lives in one Zoho region, and only that region knows the client.
+    var regions = ['com', 'in', 'eu', 'com.au', 'jp', 'sa', 'ca'], token = null, why = [];
+    for (var i = 0; i < regions.length && !token; i++) {
+      var region = regions[i] === 'ca' ? 'zohocloud.ca' : 'zoho.' + regions[i];
+      try {
+        var t = zohoToken(region, { grant_type: 'authorization_code', client_id: id, client_secret: secret, code: code });
+        if (!t.refresh_token) throw new Error('no refresh token');
+        token = t;
+        p.setProperties({ ZOHO_REGION: region, ZOHO_REFRESH_TOKEN: t.refresh_token });
+      } catch (err) {
+        why.push(region + ': ' + err.message);
+      }
+    }
+    if (!token) throw new Error('Zoho did not accept the code. Generate a new one, update ZOHO_CODE and run this again. ' + why.join('; '));
+    p.deleteProperty('ZOHO_CODE');   // it works only once
+    p.deleteProperty('ZOHO_ACCOUNT_ID');
+    CacheService.getScriptCache().remove('ZOHO_ACCESS');
+  } else if (!p.getProperty('ZOHO_REFRESH_TOKEN')) {
+    throw new Error('Add ZOHO_CODE in Project Settings > Script properties.');
+  }
+
+  var accounts = zohoCall('get', '', null).data || [];
+  var match = accounts.filter(function (a) {
+    return JSON.stringify([a.primaryEmailAddress, a.emailAddress, a.sendMailDetails]).toLowerCase()
+      .indexOf('"' + FROM_EMAIL.toLowerCase() + '"') >= 0;
+  })[0];
+  if (!match) throw new Error('This Zoho login has no mailbox ' + FROM_EMAIL + '. Sign in to Zoho as that mailbox and generate the code there.');
+  p.setProperty('ZOHO_ACCOUNT_ID', String(match.accountId));
+
+  var me = Session.getEffectiveUser().getEmail();
+  try {
+    zohoSend({
+      to: me,
+      subject: JOURNAL + ': test email from the journal address',
+      body: 'This test was sent by the submission script through Zoho Mail.\n\nIt should show ' + FROM_EMAIL + ' as the sender.',
+      attachments: [Utilities.newBlob('Attachment test', 'text/plain', 'test.txt')]
+    });
+  } catch (err) {
+    p.deleteProperty('ZOHO_ACCOUNT_ID');   // leave the form on Gmail
+    throw new Error('Connected, but Zoho refused to send: ' + err.message);
+  }
+  Logger.log('Connected. A test email from ' + FROM_EMAIL + ' is on its way to ' + me + '. Now deploy a new version.');
+}
+
+function zohoSend(m) {
+  var files = (m.attachments || []).map(function (b) {
+    var d = zohoCall('post', '/messages/attachments?isInline=false&fileName=' + encodeURIComponent(b.getName()), b.getBytes()).data;
+    if (Array.isArray(d)) d = d[0];
+    return { storeName: d.storeName, attachmentPath: d.attachmentPath, attachmentName: d.attachmentName };
+  });
+  // The quotes are needed because the name has a comma in it.
+  var msg = { fromAddress: '"' + SENDER_NAME + '" <' + FROM_EMAIL + '>', toAddress: m.to, subject: m.subject, content: m.body, mailFormat: 'plaintext' };
+  if (files.length) msg.attachments = files;
+  try {
+    zohoCall('post', '/messages', msg);
+  } catch (err) {
+    if (!(err.http >= 400 && err.http < 500)) throw err;   // it may have been sent: do not repeat it here
+    // Zoho does not document a name in this field. If it refuses one, send with the address alone,
+    // which shows the display name set in Zoho Mail.
+    console.error('Zoho refused the sender name: ' + err.message);
+    msg.fromAddress = FROM_EMAIL;
+    zohoCall('post', '/messages', msg);
+  }
+}
+
+// Call the Zoho Mail API. An empty path lists the accounts; an array payload is a file's bytes.
+function zohoCall(method, path, payload) {
+  var p = PropertiesService.getScriptProperties();
+  var url = 'https://mail.' + p.getProperty('ZOHO_REGION') + '/api/accounts' + (path ? '/' + p.getProperty('ZOHO_ACCOUNT_ID') + path : '');
+  var opt = {
+    method: method,
+    headers: { Authorization: 'Zoho-oauthtoken ' + zohoAccess(), Accept: 'application/json' },
+    muteHttpExceptions: true
+  };
+  if (payload) {
+    var isFile = Array.isArray(payload);
+    opt.contentType = isFile ? 'application/octet-stream' : 'application/json';
+    opt.payload = isFile ? payload : JSON.stringify(payload);
+  }
+  var res = UrlFetchApp.fetch(url, opt), http = res.getResponseCode(), out = {};
+  try { out = JSON.parse(res.getContentText()); } catch (ignore) {}
+  var status = out.status || {};
+  if (http >= 300 || Number(status.code) >= 300 || !out.status) {
+    var error = new Error('Zoho Mail answered ' + http + ' ' + (status.description || '') + ' ' +
+      ((out.data && (out.data.moreInfo || out.data.errorCode)) || ''));
+    error.http = http >= 300 ? http : Number(status.code);
+    throw error;
+  }
+  return out;
+}
+
+// An access token lasts an hour. It is reused, because Zoho limits how often one can be made.
+function zohoAccess() {
+  var cache = CacheService.getScriptCache(), hit = cache.get('ZOHO_ACCESS');
+  if (hit) return hit;
+  var p = PropertiesService.getScriptProperties();
+  var t = zohoToken(p.getProperty('ZOHO_REGION'), {
+    grant_type: 'refresh_token',
+    client_id: String(p.getProperty('ZOHO_CLIENT_ID') || '').trim(),
+    client_secret: String(p.getProperty('ZOHO_CLIENT_SECRET') || '').trim(),
+    refresh_token: p.getProperty('ZOHO_REFRESH_TOKEN')
+  });
+  cache.put('ZOHO_ACCESS', t.access_token, 3000);
+  return t.access_token;
+}
+
+function zohoToken(region, params) {
+  var res = UrlFetchApp.fetch('https://accounts.' + region + '/oauth/v2/token', { method: 'post', payload: params, muteHttpExceptions: true });
+  var t = {};
+  try { t = JSON.parse(res.getContentText()); } catch (ignore) {}
+  if (!t.access_token) throw new Error(t.error || 'answered ' + res.getResponseCode());
+  return t;
 }
 
 function cleanName(n) {
