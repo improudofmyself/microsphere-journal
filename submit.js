@@ -49,9 +49,15 @@
 
   function authorName(a) { return (a.corresponding ? form.elements.name.value : a.name).trim(); }
   function authorAffil(a) { return (a.corresponding ? form.elements.affiliation.value : a.affiliation).trim(); }
+  function authorEmail(a) { return (a.corresponding ? form.elements.email.value : a.email).trim(); }
+  function authorList() {
+    return authors.map(function (a) {
+      return { name: authorName(a), email: authorEmail(a), affiliation: authorAffil(a), corresponding: !!a.corresponding };
+    });
+  }
   function authorText() {
     return authors.map(function (a, i) {
-      return (i + 1) + '. ' + authorName(a) + (a.corresponding ? ' (corresponding author)' : '') + ': ' + authorAffil(a);
+      return (i + 1) + '. ' + authorName(a) + (a.corresponding ? ' (corresponding author)' : '') + ', ' + authorEmail(a) + ': ' + authorAffil(a);
     }).join('\n');
   }
 
@@ -67,8 +73,9 @@
         li.append(el('p', { id: 'corr' }));
       } else {
         acts.append(btn('×', 'Remove ' + who, false, function () { authors.splice(i, 1); }));
-        var row = el('div', { 'class': 'who' });
-        row.append(field('Full name', 'name', {}), field('Affiliation', 'affiliation', { list: 'affils' }));
+        var row = el('div', { 'class': 'who' }), pair = el('div', { 'class': 'row2' });
+        pair.append(field('Full name', 'name', {}), field('Email', 'email', { type: 'email', pattern: '[^\\s@]+@[^\\s@]+\\.[^\\s@]+' }));
+        row.append(pair, field('Affiliation', 'affiliation', { list: 'affils' }));
         li.append(row);
       }
       list.append(li);
@@ -77,7 +84,7 @@
         var lab = el('label', null, text), inp = el('input', attrs);
         inp.required = true;
         inp.autocomplete = 'off';
-        inp.dataset.missing = (key === 'name' ? 'name' : 'affiliation') + ' of ' + who;
+        inp.dataset.missing = key + ' of ' + who;
         inp.value = a[key];
         inp.addEventListener('input', function () { a[key] = inp.value; });
         inp.addEventListener('change', suggestAffils);
@@ -97,7 +104,7 @@
   function showCorresponding() {
     var a = authors.filter(function (x) { return x.corresponding; })[0], p = $('corr');
     p.textContent = '';
-    p.append(el('span', null, [authorName(a), authorAffil(a)].filter(Boolean).join(', ') || 'Filled in from the details above'),
+    p.append(el('span', null, [authorName(a), authorEmail(a), authorAffil(a)].filter(Boolean).join(', ') || 'Filled in from the details above'),
              el('small', null, 'Corresponding author'));
   }
   // Offer affiliations already typed, since co-authors often share one.
@@ -109,12 +116,12 @@
       if (v && !seen['_' + v]) { seen['_' + v] = true; dl.append(el('option', { value: v })); }
     });
   }
-  ['name', 'affiliation'].forEach(function (k) {
+  ['name', 'email', 'affiliation'].forEach(function (k) {
     form.elements[k].addEventListener('input', showCorresponding);
     form.elements[k].addEventListener('change', function () { showCorresponding(); suggestAffils(); });
   });
   $('addauthor').addEventListener('click', function () {
-    authors.push({ name: '', affiliation: '' });
+    authors.push({ name: '', email: '', affiliation: '' });
     renderAuthors();
     $('authors').lastChild.querySelector('input').focus();
   });
@@ -498,6 +505,7 @@
       }
       var payload = {
         fields: fields,
+        authors: authorList(),
         parts: merged.parts.map(function (p) { return { label: p.label, name: p.name, from: p.from, to: p.to }; }),
         pages: merged.pages,
         files: out
@@ -506,7 +514,8 @@
       var data = await res.json();
       if (!data.ok) throw new Error(data.error || 'The server did not accept the submission.');
       say('ok', 'Manuscript received: ' + data.id,
-        'Thank you. A confirmation has been emailed to ' + fields.email + '. Please quote ' + data.id + ' in any correspondence with the editorial office.');
+        'Thank you. A confirmation has been emailed to ' + fields.email +
+        (data.notified ? ' and to ' + data.notified + ' co-author' + (data.notified === 1 ? '' : 's') : '') + '. Please quote ' + data.id + ' in any correspondence with the editorial office.');
       Array.prototype.forEach.call(form.querySelectorAll('input,select,textarea,button'), function (f) { f.disabled = true; });
       sendBtn.textContent = 'Submitted';
     } catch (err) {
