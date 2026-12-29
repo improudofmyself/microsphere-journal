@@ -481,7 +481,7 @@
     }
     if (!ENDPOINT) {
       say('error', 'Online submission is not switched on yet',
-        'Your combined PDF is ready. Download it from step 4, then send it with your title page and cover letter through the journal’s submission form.',
+        'Your combined PDF is ready. Download it from step 4, then send it with your cover letter through the journal’s submission form.',
         '<a href="' + FALLBACK_FORM + '">Open the submission form</a>');
       return;
     }

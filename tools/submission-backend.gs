@@ -18,6 +18,7 @@ var EDITORIAL_EMAIL = 'editor@microspherejournal.org'; // Receives new submissio
 var JOURNAL = 'Microsphere';
 var MAX_BYTES = 32 * 1024 * 1024;    // all decoded files together
 var MAX_AUTHOR_EMAILS = 60;          // most co-authors emailed for one submission
+// The form no longer asks for a title page. One sent from an older copy of the page is still saved.
 var SLOTS = { review: 'Review PDF (merged)', titlepage: 'Title page', cover: 'Cover letter', source: 'Editable source' };
 
 function setup() {
@@ -59,7 +60,7 @@ function doPost(e) {
     var files = (body.files || []).filter(function (x) { return SLOTS[x.slot] && x.data; });
     var have = {};
     files.forEach(function (x) { have[x.slot] = true; });
-    if (!have.review || !have.titlepage || !have.cover) return json({ ok: false, error: 'The review PDF, title page and cover letter are required.' });
+    if (!have.review || !have.cover) return json({ ok: false, error: 'The review PDF and cover letter are required.' });
 
     var blobs = [], total = 0;
     files.forEach(function (x) {
