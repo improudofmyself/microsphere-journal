@@ -28,7 +28,7 @@ If something breaks, open the file's **History**, pick the last good version, an
 | What you see on the site | File to edit |
 | --- | --- |
 | Homepage, including the current issue | `index.html` |
-| Call for papers and its deadline | `index.html` (section `id="call"`) and `submit.html` (the `cfpbar` strip at the top) |
+| Call for papers and its deadline | `index.html` (the `cfpbar` strip at the top and the section `id="call"`) and `submit.html` (the `cfpbar` strip at the top) |
 | Issues: all volumes and articles | `archive.html` |
 | About the journal, APC waiver, indexing and statistics | `about.html` |
 | Editorial board | `board.html` |
