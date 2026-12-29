@@ -71,7 +71,7 @@ Upload a square photo of about 240 × 240 pixels to the `images/` folder, named 
 
 ## Changing who is invited to handle papers
 
-Open **Microsphere submissions log** in Google Drive and go to the **Editors** tab. Add or remove a row, or change **Invite** to `yes` or `no`. The **Tracking** tab shows where every paper is; it is rewritten automatically, so do not edit it. Share this file only with people who may see who edits and reviews each paper. Editors' addresses are never put on the website or on GitHub.
+Open **Microsphere submissions log** in Google Drive and go to the **Editors** tab. Add or remove a row, or change **Invite** to `yes` or `no`. Editors are not invited to papers they wrote, or when an author's affiliation contains the name in their **Institution** column. The **Tracking** tab shows where every paper is; it is rewritten automatically, so do not edit it. Share this file only with people who may see who edits and reviews each paper. Editors' addresses are never put on the website or on GitHub.
 
 ## Still to add
 

@@ -46,7 +46,8 @@ var MAX_AUTHOR_EMAILS = 60;          // most co-authors emailed for one submissi
 var SLOTS = { review: 'Review PDF (merged)', titlepage: 'Title page', cover: 'Cover letter', source: 'Editable source' };
 
 // The board, used once to fill the "Editors" tab. After that, edit the tab. Leave this empty in the public copy.
-// Each entry: [name, email, role, invite to handle papers (yes/no), reads the office mailbox (yes/no)]
+// Each entry: [name, email, role, invite to handle papers (yes/no), reads the office mailbox (yes/no), institution]
+// An editor is not invited when an author's affiliation contains the institution. Separate several with semicolons.
 var FIRST_EDITORS = [];
 
 function step1_setUpEditorsAndSendTest() {
@@ -582,9 +583,9 @@ function editorsSheet_() {
   var ss = log_(), sh = ss.getSheetByName('Editors');
   if (!sh) {
     sh = ss.insertSheet('Editors', 1);
-    sh.appendRow(['Name', 'Email', 'Role', 'Invite', 'Reads office mail']);
+    sh.appendRow(['Name', 'Email', 'Role', 'Invite', 'Reads office mail', 'Institution']);
     FIRST_EDITORS.forEach(function (e) { sh.appendRow(e.map(safeCell)); });
-    sh.getRange(1, 1, 1, 5).setFontWeight('bold');
+    sh.getRange(1, 1, 1, 6).setFontWeight('bold');
     sh.setFrozenRows(1);
   }
   return sh;
@@ -593,7 +594,8 @@ function editorsSheet_() {
 function editors_() {
   var yes = function (v) { return /^(y|yes|true)$/i.test(String(v).trim()); };
   return memo_.editors || (memo_.editors = editorsSheet_().getDataRange().getValues().slice(1).map(function (r) {
-    return { name: String(r[0]).trim(), email: String(r[1]).trim(), role: String(r[2]).trim(), invite: yes(r[3]), office: yes(r[4]) };
+    return { name: String(r[0]).trim(), email: String(r[1]).trim(), role: String(r[2]).trim(), invite: yes(r[3]), office: yes(r[4]),
+      places: String(r[5] || '').split(';').map(plain_).filter(String) };
   }).filter(function (e) { return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(e.email); }));
 }
 
@@ -622,12 +624,20 @@ function isAuthor_(p, person) {
   });
 }
 
+function plain_(v) { return String(v || '').toLowerCase().replace(/[^\p{L}\p{M}\d]+/gu, ' ').trim(); }
+
+// Also true for an editor from the same institution as an author. Other conflicts are asked about on editor.html.
+function conflicted_(p, e) {
+  var where = ' ' + plain_(p.affiliation + ' ' + p.authors) + ' ';
+  return isAuthor_(p, e) || e.places.some(function (x) { return where.indexOf(' ' + x + ' ') >= 0; });
+}
+
 // If someone who reads the office mailbox is an author, the office must not learn who handles the paper.
 // Its notices then go to the Editor-in-Chief, or else a managing editor, who is not an author.
 function contact_(p) {
   var all = editors_(), conflict = all.some(function (e) { return e.office && isAuthor_(p, e); });
   if (!conflict) return { conflict: false, email: officeEmail_(), name: 'the editorial office' };
-  var free = all.filter(function (e) { return !e.office && !isAuthor_(p, e); });
+  var free = all.filter(function (e) { return !e.office && !conflicted_(p, e); });
   var pick = free.filter(function (e) { return /chief/i.test(e.role); })[0] || free.filter(function (e) { return /managing/i.test(e.role); })[0];
   return { conflict: true, email: pick ? pick.email : '', name: pick ? pick.name : '' };
 }
@@ -658,7 +668,7 @@ function sendDueInvitations() {
       if (rec.stage !== 'submitted') return;
       editors_().forEach(function (e) {
         var key = emailKey_(e.email);
-        if (e.invite && !isAuthor_(p, e) && !rec.invited.some(function (i) { return i.key === key; })) {
+        if (e.invite && !conflicted_(p, e) && !rec.invited.some(function (i) { return i.key === key; })) {
           rec.invited.push({ key: key, name: e.name, email: e.email, sent: '', response: '' });
         }
       });
