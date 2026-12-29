@@ -2,9 +2,11 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://microspherejournal.org/</loc></url>
   <url><loc>https://microspherejournal.org/about.html</loc></url>
+  <url><loc>https://microspherejournal.org/policies.html</loc></url>
   <url><loc>https://microspherejournal.org/archive.html</loc></url>
   <url><loc>https://microspherejournal.org/authors.html</loc></url>
   <url><loc>https://microspherejournal.org/board.html</loc></url>
+  <url><loc>https://microspherejournal.org/reviewers.html</loc></url>
   <url><loc>https://microspherejournal.org/submit.html</loc></url>
   <url><loc>https://microspherejournal.org/status.html</loc></url>
   <url><loc>https://microspherejournal.org/papers/microsphere-v1i1-p1.pdf</loc></url>

@@ -880,6 +880,7 @@ function editorView_(id, rec, p, inv) {
     });
     out.history = rec.history.map(function (h) { return { label: STAGES[h.stage].label, at: h.at }; });
     out.round = rec.round;
+    out.reviewCount = reviewCount_(rec);
     out.reviews = rec.reviewers.map(function (r) {
       var rep = r.reported ? getRec_('report|' + id + '|' + r.key) : null;
       return { name: r.name, email: r.email, round: r.round, response: r.response, sent: r.sent, due: r.due, reported: r.reported, report: rep,
@@ -946,15 +947,24 @@ function setStage_(id, p, key, b) {
     var rec = getRec_(id), inv = rec.invited.filter(function (i) { return i.key === key; })[0];
     if (rec.handler === key) {
       if (b.from !== rec.stage) return { stale: true };     // a second click, or a page left open
+      if (b.stage === 'accepted' && reviewCount_(rec) < 2) return { few: true };
       if (stage.letter) sendToAuthor(decision_(id, p, stage, text));   // if it cannot be sent, the stage stays
       move_(rec, b.stage);
       putRec_(id, rec);
     }
     return { rec: rec, inv: inv };
   });
+  if (view.few) return { ok: false, error: 'A manuscript needs reviews from at least two reviewers before it can be accepted.' };
   if (view.stale) return { ok: false, error: 'The stage has changed since this page was opened. Reload the page and try again.' };
   if (!view.rec.demo) afterwards_(function () {});
   return editorView_(id, view.rec, p, view.inv);
+}
+
+// Different people who have sent a review, in any round. The rule is on policies.html.
+function reviewCount_(rec) {
+  var who = {};
+  rec.reviewers.forEach(function (r) { if (r.reported) who[r.key.replace(/^\d+\|/, '')] = true; });
+  return Object.keys(who).length;
 }
 
 function decision_(id, p, stage, text) {

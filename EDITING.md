@@ -31,8 +31,10 @@ If something breaks, open the file's **History**, pick the last good version, an
 | Call for papers and its deadline | `index.html` (section `id="call"`, with the date and names inside two pictures: `images/call-for-papers-2026.jpg` and `images/call-for-papers-2026-phone.jpg`) and `submit.html` (the `cfpbar` strip at the top) |
 | Issues: all volumes and articles | `archive.html` |
 | About the journal, APC waiver, indexing and statistics | `about.html` |
+| Journal policies: ethics, consent, competing interests, papers by editors, corrections, copyright | `policies.html` |
 | Editorial board | `board.html` |
 | Guide for authors | `authors.html` |
+| Guide for reviewers, including review deadlines and the AI policy | `reviewers.html` |
 | Submit a manuscript page and form | `submit.html`, with `submit.js` (form logic) and `submit.css` |
 | Status page for authors, and the private pages for editors and reviewers | `status.html`, `editor.html` and `review.html`, with `desk.js` (logic) and `submit.css` |
 | Where online submissions are sent | `ENDPOINT` at the top of `submit.js` and of `desk.js`, and `tools/submission-backend.gs` |

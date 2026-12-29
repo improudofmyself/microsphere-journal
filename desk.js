@@ -216,13 +216,13 @@
       }));
     var text = el('textarea', { rows: 14 }), area = field('Message to the corresponding author', text, 'sent by email from the journal, without your name');
     area.hidden = true;
-    var few = el('p', { 'class': 'msg error' }, 'Fewer than two reviews have been received. Acceptance normally needs two independent reviews.');
+    var few = el('p', { 'class': 'msg error' }, 'A manuscript needs reviews from at least two reviewers before it can be accepted.');
     few.hidden = true;
     var letter = function () { return d.stages.some(function (s) { return s.key === pick.value && s.letter; }); };
     var drafted = '';
     pick.addEventListener('change', function () {
       area.hidden = !letter();
-      few.hidden = pick.value !== 'accepted' || d.reviews.filter(function (r) { return r.report; }).length > 1;
+      few.hidden = pick.value !== 'accepted' || d.reviewCount > 1;
       if (letter() && text.value === drafted) text.value = drafted = draft(d, pick.value);
       send.textContent = letter() ? 'Send decision' : 'Update stage';
     });
@@ -260,7 +260,7 @@
     if (d.state === 'closed') return show(note('', 'This review is closed', 'The editor no longer needs a review of ' + d.id + ' at the moment. Thank you for your time.'));
     if (d.state === 'done') return show(note('ok', 'Your review has been received', 'Thank you for reviewing ' + d.id + ' for Microsphere.'));
     if (d.state !== 'accepted') {
-      var tick = conflictTick('I have no conflict of interest: I have no financial or personal interest in this work and, as far as I can tell, no close connection with its authors.');
+      var tick = conflictTick('I have no conflict of interest. As far as I can tell, I do not work at the same institution as an author and have not worked or published with one in the past three years. I have no financial interest in this work.');
       return show(facts(d), group(d.state === 'declined' ? 'You declined this review' : 'Will you review this manuscript?',
         para(d.state === 'declined' ? 'You can still change your mind.' : 'The review is due ' + d.days + ' days after you accept.'), tick.node,
         el('div', { 'class': 'acts' },
