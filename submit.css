@@ -68,7 +68,7 @@
 .desk fieldset>*{margin:0}
 .desk legend{font:600 21px "Source Serif 4",Georgia,serif;padding:0 8px;margin-left:-8px}
 .desk label{display:grid;gap:5px;font-weight:600;font-size:15px}
-.desk label[hidden]{display:none}
+.desk [hidden]{display:none}
 .desk label small{font-weight:400;color:var(--soft)}
 .desk input:not([type=checkbox]),.desk select,.desk textarea{font:inherit;font-weight:400;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;min-height:44px;width:100%}
 .desk textarea{resize:vertical}

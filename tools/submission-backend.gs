@@ -1004,6 +1004,14 @@ function inviteReviewer_(id, p, key, b) {
   if (demo) email = me;    // a test never emails anyone else
   else if (isAuthor_(p, { name: name, email: email })) return { ok: false, error: 'This person is an author of the manuscript, or has the same name as one.' };
   else if (emailKey_(email) === key) return { ok: false, error: 'You are handling this manuscript, so you cannot also review it.' };
+  else {
+    // A paper by a board member is reviewed from outside the board.
+    var board = editors_();
+    if (board.some(function (e) { return isAuthor_(p, e); }) &&
+        board.some(function (e) { return emailKey_(e.email) === emailKey_(email) || nameKey_(e.name) === nameKey_(name); })) {
+      return { ok: false, error: 'An author of this manuscript is on the editorial board, so its reviewers must come from outside the board.' };
+    }
+  }
   var con = demo ? { conflict: false } : contact_(p);
   var view = withLock_(function () {
     var rec = getRec_(id), inv = rec.invited.filter(function (i) { return i.key === key; })[0];

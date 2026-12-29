@@ -63,9 +63,9 @@
         el('p', {}, d.abstract), el('p', {}, el('b', {}, 'Keywords: '), d.keywords),
         authors ? el('p', { 'class': 'pre' }, el('b', {}, 'Authors: '), '\n' + d.authors) : ''));
   }
-  function conflictTick(who) {
+  function conflictTick(text) {
     var box = el('input', { type: 'checkbox' });
-    return { box: box, node: el('label', { 'class': 'tick' }, box, 'I have no conflict of interest with ' + who + '. For example, I am not a recent co-author, close colleague, supervisor or relative.') };
+    return { box: box, node: el('label', { 'class': 'tick' }, box, text) };
   }
   function save(d) {
     var bin = atob(d.data), bytes = new Uint8Array(bin.length);
@@ -152,7 +152,7 @@
     var office = d.conflict ? note('', 'Do not discuss this manuscript with the editorial office',
       'A member of the office is one of its authors. ' + (d.contactEmail ? 'Write to ' + d.contact + ' instead: ' + d.contactEmail : '')) : null;
     if (d.state !== 'mine') {
-      var tick = conflictTick('the authors or the work');
+      var tick = conflictTick('I have no conflict of interest: I do not share an institution with any author, I have not worked or published with any of them in the past three years, and I have no financial or personal interest in this work.');
       return show(facts(d, true), office,
         group(d.state === 'declined' ? 'You declined this manuscript' : 'Will you handle this manuscript?',
           d.state === 'declined' ? para('Nobody has accepted it yet, so you can still change your mind.')
@@ -187,7 +187,7 @@
         r.response === 'accepted' ? 'Agreed, review due by ' + date(r.due) : 'Invited on ' + date(r.sent) + ', no answer yet';
     };
     var box = group('Reviewers',
-      d.reviews.length ? null : para('Nobody has been invited yet. Two or more reviewers are usual.'),
+      d.reviews.length ? null : para('Nobody has been invited yet. Please invite at least two independent reviewers.'),
       ...d.reviews.map(function (r) {
         var rep = r.report, copy = r.message ? button('Copy invitation', async function () {
           await navigator.clipboard.writeText(r.message); copy.textContent = 'Copied';
@@ -216,10 +216,13 @@
       }));
     var text = el('textarea', { rows: 14 }), area = field('Message to the corresponding author', text, 'sent by email from the journal, without your name');
     area.hidden = true;
+    var few = el('p', { 'class': 'msg error' }, 'Fewer than two reviews have been received. Acceptance normally needs two independent reviews.');
+    few.hidden = true;
     var letter = function () { return d.stages.some(function (s) { return s.key === pick.value && s.letter; }); };
     var drafted = '';
     pick.addEventListener('change', function () {
       area.hidden = !letter();
+      few.hidden = pick.value !== 'accepted' || d.reviews.filter(function (r) { return r.report; }).length > 1;
       if (letter() && text.value === drafted) text.value = drafted = draft(d, pick.value);
       send.textContent = letter() ? 'Send decision' : 'Update stage';
     });
@@ -230,7 +233,7 @@
       window.scrollTo(0, 0);
     });
     return group('Decision', el('p', { 'class': 'hint' }, 'The stage moves by itself while reviewers work. Use this to send your decision, or to correct the stage.'),
-      field('Decision or stage', pick), area, send);
+      field('Decision or stage', pick), few, area, send);
   }
   function draft(d, stage) {
     var open = { accepted: 'I am pleased to tell you that your manuscript has been accepted for publication in Microsphere.',
@@ -257,7 +260,7 @@
     if (d.state === 'closed') return show(note('', 'This review is closed', 'The editor no longer needs a review of ' + d.id + ' at the moment. Thank you for your time.'));
     if (d.state === 'done') return show(note('ok', 'Your review has been received', 'Thank you for reviewing ' + d.id + ' for Microsphere.'));
     if (d.state !== 'accepted') {
-      var tick = conflictTick('this work');
+      var tick = conflictTick('I have no conflict of interest: I have no financial or personal interest in this work and, as far as I can tell, no close connection with its authors.');
       return show(facts(d), group(d.state === 'declined' ? 'You declined this review' : 'Will you review this manuscript?',
         para(d.state === 'declined' ? 'You can still change your mind.' : 'The review is due ' + d.days + ' days after you accept.'), tick.node,
         el('div', { 'class': 'acts' },
