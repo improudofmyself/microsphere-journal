@@ -31,6 +31,7 @@ If something breaks, open the file's **History**, pick the last good version, an
 | Call for papers and its deadline | `index.html` (section `id="call"`, with the date and names inside two pictures: `images/call-for-papers-2026.jpg` and `images/call-for-papers-2026-phone.jpg`) and `submit.html` (the `cfpbar` strip at the top) |
 | Issues: all volumes and articles | `archive.html` |
 | About the journal, APC waiver, indexing and statistics | `about.html` |
+| Journal policies: ethics, consent, competing interests, papers by editors, corrections, copyright | `policies.html` |
 | Editorial board | `board.html` |
 | Guide for authors | `authors.html` |
 | Submit a manuscript page and form | `submit.html`, with `submit.js` (form logic) and `submit.css` |
