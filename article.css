@@ -1,0 +1,23 @@
+/* Pages in articles/, written by typesetting/page.py. */
+.where{margin:0 0 10px!important;font-size:15px!important;color:#a9d3cf!important}
+.ptitle .by{color:#fff}.by span{white-space:nowrap}.by img{vertical-align:-2px}.by sup{color:#a9d3cf}
+.ptitle .acts{margin-top:20px}.ptitle .btn.ghost{font-weight:400}
+.art article{padding:0;border:0}
+.art h3{font-size:21px;margin:26px 0 8px}.art h4{font-size:18px;margin:20px 0 6px}
+.art sup,.art sub{line-height:0}
+.art article a{color:var(--accInk)}
+.art figure{margin:28px 0;padding:18px;background:var(--panel);border-radius:10px}
+.art figure img{display:block;max-width:100%;height:auto;margin:0 auto 12px;background:#fff;border-radius:4px}
+.art figcaption{font-size:15px;line-height:1.5}
+.art figure p{font-size:14px;color:var(--soft);margin:10px 0 0}
+.art .scroll{overflow-x:auto;margin-top:12px}
+.art table{border-collapse:collapse;width:100%;font-size:14.5px;line-height:1.4;border-block:2px solid var(--ink)}
+.art th,.art td{padding:6px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+.art th p,.art td p{margin:0;font-size:inherit;color:inherit}
+.art math[display=block]{margin:16px 0;overflow-x:auto}
+.refs{padding-left:2.2em}.refs li{font-size:15px;overflow-wrap:anywhere}
+.refs.plain{list-style:none;padding-left:0}.refs.plain li{padding-left:1.5em;text-indent:-1.5em}
+.art :target{scroll-margin-top:90px;background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.art aside ul{list-style:none;padding:0;margin:0 0 26px;display:grid;gap:6px}
+.art aside dd{font-weight:400;overflow-wrap:anywhere}
+.art aside h3{margin-top:0}

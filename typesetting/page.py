@@ -145,6 +145,7 @@ def publish(site, m, info, pdf):
 </body>
 </html>
 """)
+    m = {**m, "authors": [a if a["corresp"] else {k: v for k, v in a.items() if k != "email"} for a in m["authors"]]}   # only this address is printed
     (site / "articles" / f"{m['id']}.json").write_text(json.dumps({k: v for k, v in m.items() if k != "status"}, ensure_ascii=False, indent=1) + "\n")
     if here: return
     entry = (f'<article><div class="kind">{e(m["kind"])} · {where} · Open access</div><h3><a href="articles/{m["id"]}.html">{title_html(m["title"])}</a></h3>'

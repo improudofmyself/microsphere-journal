@@ -368,7 +368,7 @@ def build(docx, meta, out, logo="emblem"):
         frac = 1.0
         if h / w * width > 560: frac = 560 / (h / w * width)
         dpi = w / (width * frac / 72)
-        if dpi < 300: check(f"Figure {n} is only {dpi:.0f} dpi at its printed size; ask the author for a sharper file (300 dpi or more)")
+        if dpi < 300: check(f"Figure {n} is only {dpi:.0f} dpi at its printed size; a sharper picture (300 dpi or more) would print better")
         return f'#fig({n}, "{dst}", {str(wide).lower()}, {frac*100:.0f}%, cap([Figure], {n}, [{doc.inl(capt)}]), place-at: AT-Figure-{n}-) <fig-{n}>'
     # first pass: text; each figure or table follows the paragraph that first cites it
     done = set(); body = []

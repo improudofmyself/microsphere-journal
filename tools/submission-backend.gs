@@ -923,7 +923,7 @@ function pageAction_(b) {
     if (b.action === 'status') {
       if (!p || !same_(b.token, token_(id, 'authors'))) return { ok: false, code: 'link', error: 'This link is not valid.' };
       return { ok: true, id: id, title: p.title, stage: rec.stage, label: STAGES[rec.stage].label, text: STAGES[rec.stage].author,
-        since: rec.since, history: authorHistory_(rec), revise: rec.stage === 'revision', production: productionForAuthor_(rec, p),
+        since: rec.since, history: authorHistory_(rec), revise: rec.stage === 'revision', production: productionForAuthor_(id, rec, p),
         authors: rec.stage === 'revision' ? authorsForCheck_(p) : undefined };
     }
     var inv = p && rec.invited.filter(function (i) { return same_(b.token, token_(id, 'editor|' + i.key)); })[0];
@@ -1316,7 +1316,7 @@ function revise_(id, rec, p, b) {
    The typesetting itself runs on GitHub (.github/workflows/typeset.yml), which asks this script for work every
    half hour with the key made by connectTypesetting. rec.prod holds, once the final file has arrived:
    { version, word, pdf: Drive file ids, authors, funding, job: '' | 'typeset' | 'publish', jobAt, tries,
-     checks, stops: remarks from the typesetting, corrections: [{ at, text, major }], approvedAt, final: what the
+     checks, stops: remarks from the typesetting, rounds: how often the authors sent corrections, approvedAt, final: what the
      office entered for publication, url, reminded, told } */
 
 // Run once by hand. It makes the key that lets the typesetting service ask for accepted papers.
@@ -1345,11 +1345,17 @@ function authorRows_(p) {
   });
 }
 
-function productionForAuthor_(rec, p) {
+function corrections_(id, x) {
+  var out = [];
+  for (var n = 1; n <= (x.rounds || 0); n++) out.push(getRec_('corrections|' + id + '|' + n));
+  return out.filter(Boolean);
+}
+
+function productionForAuthor_(id, rec, p) {
   var x = rec.prod || {};
   if (rec.stage === 'accepted') return { authors: authorRows_(p) };
   if (PRODUCTION.indexOf(rec.stage) < 0) return undefined;
-  return { version: x.version, days: DAYS_TO_PROOF, checks: rec.stage === 'proof' ? x.checks : [], due: x.due, corrections: x.corrections || [], url: x.url || '' };
+  return { version: x.version, days: DAYS_TO_PROOF, checks: rec.stage === 'proof' ? x.checks : [], due: x.due, corrections: corrections_(id, x), url: x.url || '' };
 }
 
 function docx_(files) {
@@ -1385,7 +1391,7 @@ function authorProof_(id, rec, p, b) {
       var x = getRec_(id);
       if (x.stage !== 'accepted') return false;
       doc.blob.setName(id + ' final V1 - ' + doc.blob.getName());
-      x.prod = { version: 1, authors: authors, funding: text_(b.funding, 1000), corrections: [], word: '' };
+      x.prod = { version: 1, authors: authors, funding: text_(b.funding, 1000), rounds: 0, word: '' };
       x.prod.word = folderOf_(id, p, x).createFile(doc.blob).getId();
       queue_(x.prod, 'typeset');
       move_(x, 'typesetting');
@@ -1411,7 +1417,10 @@ function authorProof_(id, rec, p, b) {
       var x = getRec_(id);
       if (x.stage !== 'proof' || x.prod.version !== b.version) return null;    // a second click, or an older proof
       if (ok) x.prod.approvedAt = new Date().toISOString();
-      else x.prod.corrections.push({ at: new Date().toISOString(), version: x.prod.version, text: words, major: b.major === true });
+      else {      // long, so it has its own row: a cell holds at most 50,000 characters
+        x.prod.rounds = (x.prod.rounds || 0) + 1;
+        putRec_('corrections|' + id + '|' + x.prod.rounds, { at: new Date().toISOString(), version: x.prod.version, text: words, major: b.major === true });
+      }
       x.prod.told = false; x.prod.nudges = 0;
       move_(x, ok ? 'approved' : 'corrections');
       putRec_(id, x);
@@ -1515,7 +1524,7 @@ function officeView_(id, rec, p) {
   var x = rec.prod || {}, last = config_().lastPublished || { volume: '', issue: '', lastpage: 325 };
   return { ok: true, id: id, title: p.title, type: p.type, author: { name: p.name, email: p.email }, stage: rec.stage, label: STAGES[rec.stage].label, since: rec.since,
     version: x.version, job: x.job || '', error: x.error || '', checks: x.checks || [], stops: x.stops || [], hold: !!x.hold,
-    hasPdf: !!x.pdf, corrections: x.corrections || [], due: x.due, url: x.url || '', final: x.final || null,
+    hasPdf: !!x.pdf, corrections: corrections_(id, x), due: x.due, url: x.url || '', final: x.final || null,
     suggest: { volume: last.volume, issue: last.issue, firstpage: last.lastpage + 1 } };
 }
 
@@ -1547,7 +1556,7 @@ function worker_(b) {
   }
 
   if (b.action === 'jobdone') {
-    var list = function (v) { return (Array.isArray(v) ? v : []).slice(0, 60).map(function (t) { return text_(t, 400); }); };
+    var list = function (v) { return (Array.isArray(v) ? v : []).slice(0, 30).map(function (t) { return text_(t, 300); }); };
     var jid = String(b.id || ''), told = null, r = null, paper = null;
     withLock_(function () {
       r = getRec_(/^MS-(\d{4}-\d{4}|TEST)$/.test(jid) ? jid : '-');
