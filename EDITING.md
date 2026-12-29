@@ -34,7 +34,8 @@ If something breaks, open the file's **History**, pick the last good version, an
 | Editorial board | `board.html` |
 | Guide for authors | `authors.html` |
 | Submit a manuscript page and form | `submit.html`, with `submit.js` (form logic) and `submit.css` |
-| Where online submissions are sent | `ENDPOINT` at the top of `submit.js`, and `tools/submission-backend.gs` |
+| Status page for authors, and the private pages for editors and reviewers | `status.html`, `editor.html` and `review.html`, with `desk.js` (logic) and `submit.css` |
+| Where online submissions are sent | `ENDPOINT` at the top of `submit.js` and of `desk.js`, and `tools/submission-backend.gs` |
 | Journal contact email | the footer of every page, and the Contact section of `about.html` |
 | Colours, fonts and spacing, for all pages | `style.css` |
 | Editors' photos | the `images/` folder |
@@ -67,6 +68,10 @@ Upload a square photo of about 240 × 240 pixels to the `images/` folder, named 
 ```html
 <img class="av" src="images/firstname-lastname.jpg" alt="Dr. Full Name" width="64" height="64">
 ```
+
+## Changing who is invited to handle papers
+
+Open **Microsphere submissions log** in Google Drive and go to the **Editors** tab. Add or remove a row, or change **Invite** to `yes` or `no`. The **Tracking** tab shows where every paper is; it is rewritten automatically, so do not edit it. Share this file only with people who may see who edits and reviews each paper. Editors' addresses are never put on the website or on GitHub.
 
 ## Still to add
 
