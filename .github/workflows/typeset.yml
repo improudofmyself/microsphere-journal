@@ -1,0 +1,41 @@
+# Typesets accepted papers and publishes them once their authors and the office have approved.
+# See "after acceptance" in tools/submission-backend.gs and typesetting/worker.py.
+name: Typeset accepted papers
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write   # adds a published article to the website
+  pages: write      # and asks for the website to be rebuilt
+concurrency:
+  group: typeset
+jobs:
+  typeset:
+    if: github.repository == 'improudofmyself/microsphere-journal' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TYPESET_KEY: ${{ secrets.TYPESET_KEY }}
+      ENDPOINT: https://script.google.com/macros/s/AKfycbyYhjT14kiqZoXC-h2vY1EH3XBa8XbFD4uBLBj2l21QTGyLMl6ZB7Sdo0byD9DO637pcA/exec
+    steps:
+      - if: env.TYPESET_KEY == ''
+        run: echo "TYPESET_KEY is not set, so there is nothing to do."
+      - if: env.TYPESET_KEY != ''
+        uses: actions/checkout@v4
+      - if: env.TYPESET_KEY != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: typesetting/requirements.txt
+      - if: env.TYPESET_KEY != ''
+        run: |
+          sudo apt-get install -y -q pandoc >/dev/null
+          pip install -q -r typesetting/requirements.txt
+          git config user.name 'Microsphere typesetting'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - if: env.TYPESET_KEY != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python typesetting/worker.py

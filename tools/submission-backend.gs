@@ -30,6 +30,11 @@
 //     that is allowed the deployed form cannot work.
 //  3. Try the links in the test emails. When you are happy, run "step2_startInvitingEditors". No editor is
 //     emailed before that. "pauseInvitingEditors" stops new invitations again.
+//
+// To typeset accepted papers automatically (see "after acceptance" below):
+//  1. Run "connectTypesetting" and copy the key it logs. On GitHub, open the website's repository, then Settings >
+//     Secrets and variables > Actions > New repository secret. Name it TYPESET_KEY and paste the key.
+//  2. Deploy a new version, as below.
 // Editors' addresses belong in the "Editors" tab, never in the public copy of this file.
 //
 // After editing this script later, use Deploy > Manage deployments > Edit > Version: New version,
@@ -119,7 +124,7 @@ function doGet() {
   var on = false;
   try { on = config_().invites; } catch (ignore) {}
   return json({ ok: true, service: JOURNAL + ' submissions', sender: zohoConnected() ? 'journal' : 'google',
-    version: 3, invitations: on ? 'on' : 'off' });
+    version: 4, invitations: on ? 'on' : 'off' });
 }
 
 function doPost(e) {
@@ -442,6 +447,7 @@ var DAYS_TO_ANSWER = 5;      // then one reminder; the same number as on reviewe
 var DAYS_TO_REVIEW = [14, 10];   // first round, later rounds
 var DAYS_IDLE = 7;           // then the handling editor is reminded, up to three times for each stage
 var DAYS_TO_REVISE = 30;     // then the author is reminded once
+var DAYS_TO_PROOF = 5;       // to check a proof; then the author is reminded, and after as long again the office is told
 var INVITES_PER_RUN = 8;     // Zoho allows 30 API calls a minute and does not support bursts
 
 // author: what the authors see. letter: the editor must write a message, which is emailed to the author.
@@ -452,13 +458,21 @@ var STAGES = {
   deciding: { label: 'Reviews received', author: 'The reviews are in and the editor is preparing a decision.' },
   revision: { label: 'Revision requested', author: 'The editor has asked for a revised manuscript. The details were emailed to the corresponding author.', letter: true },
   revised: { label: 'Revised manuscript with editor', author: 'The revised manuscript has been received and is being assessed.' },
-  accepted: { label: 'Accepted', author: 'The manuscript has been accepted. The details were emailed to the corresponding author.', letter: true },
+  accepted: { label: 'Accepted', author: 'The manuscript has been accepted. Please upload the final Word file below, so that it can be typeset.', letter: true },
+  typesetting: { label: 'Being typeset', author: 'The final file has been received and the article is being typeset. The corresponding author gets an email when the proof is ready.' },
+  proof: { label: 'Proof with authors', author: 'The proof is ready. Please check it and approve it, or list your corrections, below.' },
+  corrections: { label: 'Corrections being made', author: 'Your corrections have been received. A new proof will follow.' },
+  approved: { label: 'Proof approved', author: 'The proof has been approved and the article is waiting to be published.' },
+  published: { label: 'Published', author: 'The article has been published.' },
   rejected: { label: 'Not accepted', author: 'The manuscript was not accepted. The details were emailed to the corresponding author.', letter: true },
   withdrawn: { label: 'Withdrawn', author: 'The manuscript has been withdrawn.' }
 };
 
 // The stages an editor can set by hand. "submitted" and "revised" only happen by themselves.
 var CHOICES = ['editor', 'review', 'deciding', 'revision', 'accepted', 'rejected', 'withdrawn'];
+
+// After acceptance these happen by themselves or on produce.html, never by the editor's hand.
+var PRODUCTION = ['typesetting', 'proof', 'corrections', 'approved', 'published'];
 
 function officeEmail_() { return EDITORIAL_EMAIL || Session.getEffectiveUser().getEmail(); }
 
@@ -673,6 +687,7 @@ function token_(id, who) {
 // The private part follows a #, so it is not sent to the web server or kept in its logs.
 function editorLink_(id, key) { return SITE + 'editor.html#' + id + '.' + token_(id, 'editor|' + key); }
 function reviewLink_(id, key) { return SITE + 'review.html#' + id + '.' + token_(id, 'reviewer|' + key); }
+function officeLink_(id) { return SITE + 'produce.html#' + id + '.' + token_(id, 'office'); }
 function authorLink_(id) { return SITE + 'status.html#' + id + '.' + token_(id, 'authors'); }
 
 /* ----- invitations ----- */
@@ -680,6 +695,7 @@ function authorLink_(id) { return SITE + 'status.html#' + id + '.' + token_(id, 
 // Runs every five minutes. Does nothing until step2_startInvitingEditors has been run.
 function sendDueInvitations() {
   try { weeklyStorageCheck_(); } catch (err) { console.error(err); }
+  try { chaseProofs_(); } catch (err) { console.error(err); }
   if (!config_().invites) return;
   sendReminders_();
   chaseStalled_();
@@ -789,7 +805,7 @@ function sendReminders_() {
 function chaseStalled_() {
   var recs = allRecs_(), left = 5;
   logRefs_().forEach(function (id) {
-    if (!left || !recs[id] || ['accepted', 'rejected', 'withdrawn'].indexOf(recs[id].stage) >= 0) return;
+    if (!left || !recs[id] || ['accepted', 'rejected', 'withdrawn'].concat(PRODUCTION).indexOf(recs[id].stage) >= 0) return;
     var p = paper_(id), rec, news = [], office = false, author = false;
     withLock_(function () {
       rec = getRec_(id);
@@ -899,12 +915,15 @@ function pageAction_(b) {
     if (b.action === 'statuslink') return sendStatusLink_(b);
     var id = String(b.id || ''), rec = getRec_(/^MS-(\d{4}-\d{4}|TEST)$/.test(id) ? id : '-');
     var p = rec && paper_(id, rec);
+    if (/^job/.test(b.action)) return worker_(b);
+    if (/^(final|proof)/.test(b.action)) return authorProof_(id, rec, p, b);
+    if (/^produce/.test(b.action)) return office_(id, rec, p, b);
     if (/^review/.test(b.action)) return reviewerAction_(id, rec, p, b);
     if (b.action === 'revise') return revise_(id, rec, p, b);
     if (b.action === 'status') {
       if (!p || !same_(b.token, token_(id, 'authors'))) return { ok: false, code: 'link', error: 'This link is not valid.' };
       return { ok: true, id: id, title: p.title, stage: rec.stage, label: STAGES[rec.stage].label, text: STAGES[rec.stage].author,
-        since: rec.since, history: authorHistory_(rec), revise: rec.stage === 'revision',
+        since: rec.since, history: authorHistory_(rec), revise: rec.stage === 'revision', production: productionForAuthor_(rec, p),
         authors: rec.stage === 'revision' ? authorsForCheck_(p) : undefined };
     }
     var inv = p && rec.invited.filter(function (i) { return same_(b.token, token_(id, 'editor|' + i.key)); })[0];
@@ -1052,6 +1071,7 @@ function setStage_(id, p, key, b) {
     var rec = getRec_(id), inv = rec.invited.filter(function (i) { return i.key === key; })[0];
     if (rec.handler === key) {
       if (b.from !== rec.stage) return { stale: true };     // a second click, or a page left open
+      if (PRODUCTION.indexOf(rec.stage) >= 0) return { made: true };
       if (b.stage === 'accepted' && reviewCount_(rec) < 2) return { few: true };
       if (stage.letter) sendToAuthor(decision_(id, p, stage, text));   // if it cannot be sent, the stage stays
       move_(rec, b.stage);
@@ -1059,14 +1079,16 @@ function setStage_(id, p, key, b) {
     }
     return { rec: rec, inv: inv };
   });
+  if (view.made) return { ok: false, error: 'This manuscript is already being prepared for publication. Write to the editorial office to change its stage.' };
   if (view.few) return { ok: false, error: 'A manuscript needs reviews from at least two reviewers before it can be accepted.' };
   if (view.stale) return { ok: false, error: 'The stage has changed since this page was opened. Reload the page and try again.' };
   if (!view.rec.demo) afterwards_(function () {
     if (view.rec.handler !== key || view.rec.stage !== 'accepted') return;
     var con = contact_(p);
-    if (con.email) sendToAuthor({ to: con.email, replyTo: con.email, name: SENDER_NAME, subject: '[' + JOURNAL + '] ' + id + ' is accepted and ready to publish',
+    if (con.email) sendToAuthor({ to: con.email, replyTo: con.email, name: SENDER_NAME, subject: '[' + JOURNAL + '] ' + id + ' is accepted',
       body: id + ' has been accepted.\n\nTitle: ' + p.title + '\nCorresponding author: ' + p.name + ' <' + p.email + '>' +
-        '\n\nFiles: ' + p.folder + '\n\nThe article still has to be prepared and added to the website.' });
+        '\n\nThe authors have been asked for the final Word file. It is then typeset and sent to them to check. ' +
+        'You will get an email when you are needed. Follow it here at any time:\n' + officeLink_(id) });
   });
   return editorView_(id, view.rec, p, view.inv);
 }
@@ -1081,8 +1103,9 @@ function reviewCount_(rec) {
 function decision_(id, p, stage, text) {
   return letter_({ to: p.email, replyTo: officeEmail_(),
     subject: (id === TEST_ID ? '[TEST, author] ' : '') + JOURNAL + ': ' + stage.label.toLowerCase() + ' (' + id + ')',
-    paras: ['Dear ' + p.name + ',', 'Reference: ' + id + '\nTitle: ' + p.title + '\nDecision: ' + stage.label, text],
-    button: ['See the status', authorLink_(id)],
+    paras: ['Dear ' + p.name + ',', 'Reference: ' + id + '\nTitle: ' + p.title + '\nDecision: ' + stage.label, text]
+      .concat(stage === STAGES.accepted ? ['Next step: please upload the final Word file (.docx), with its figures and tables, on the page below. We will typeset the article and send you a proof to check. How to prepare the file: ' + SITE + 'authors.html#final'] : []),
+    button: [stage === STAGES.accepted ? 'Upload the final file' : 'See the status', authorLink_(id)],
     after: ['Please quote ' + id + ' in any reply.'] });
 }
 
@@ -1286,6 +1309,330 @@ function revise_(id, rec, p, b) {
   if (!saved) return { ok: false, error: 'A revised manuscript is not expected at the moment.' };
   afterwards_(function () { tellHandler_(id, saved, p, 'The authors have uploaded a revised manuscript for ' + id + '. You can decide on it yourself or invite reviewers again.'); });
   return pageAction_({ action: 'status', id: id, token: b.token });
+}
+
+
+/* ----- after acceptance: final file, typesetting, proof, publication -----
+   The typesetting itself runs on GitHub (.github/workflows/typeset.yml), which asks this script for work every
+   half hour with the key made by connectTypesetting. rec.prod holds, once the final file has arrived:
+   { version, word, pdf: Drive file ids, authors, funding, job: '' | 'typeset' | 'publish', jobAt, tries,
+     checks, stops: remarks from the typesetting, corrections: [{ at, text, major }], approvedAt, final: what the
+     office entered for publication, url, reminded, told } */
+
+// Run once by hand. It makes the key that lets the typesetting service ask for accepted papers.
+function connectTypesetting() {
+  var props = PropertiesService.getScriptProperties(), key = props.getProperty('TYPESET_KEY');
+  if (!key) { key = Utilities.getUuid() + Utilities.getUuid(); props.setProperty('TYPESET_KEY', key); }
+  Logger.log('Add this as the repository secret TYPESET_KEY on GitHub. Do not share it or paste it anywhere else:');
+  Logger.log(key);
+}
+
+function folderOf_(id, p, rec) {
+  var m = /[-\w]{25,}/.exec(p.folder || '');
+  if (m) return DriveApp.getFolderById(m[0]);
+  if (!rec.demo) throw new Error('No folder for ' + id);
+  var f = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('FOLDER_ID')).createFolder(id + ' test');
+  rec.demo.folder = f.getUrl();
+  return f;
+}
+
+// The authors as entered on the form. They can correct the details with the final file, but not the list itself.
+function authorRows_(p) {
+  var rows = authorsForCheck_(p).slice(1);
+  if (!rows.length) rows = [{ name: p.name, email: p.email, affiliation: p.affiliation }];
+  return rows.map(function (a) {
+    return { name: a.name, email: a.email, affiliation: a.affiliation, orcid: '', equal: false, corresponding: emailKey_(a.email) === emailKey_(p.email) };
+  });
+}
+
+function productionForAuthor_(rec, p) {
+  var x = rec.prod || {};
+  if (rec.stage === 'accepted') return { authors: authorRows_(p) };
+  if (PRODUCTION.indexOf(rec.stage) < 0) return undefined;
+  return { version: x.version, days: DAYS_TO_PROOF, checks: rec.stage === 'proof' ? x.checks : [], due: x.due, corrections: x.corrections || [], url: x.url || '' };
+}
+
+function docx_(files) {
+  var x = (files || [])[0];
+  if (!x || !x.data) return { error: 'Add the Word file.' };
+  var bytes = Utilities.base64Decode(x.data);
+  if (bytes.length > MAX_BYTES) return { error: 'The file is larger than the limit.' };
+  // a .docx is a zip file, which starts with "PK"
+  if (!/\.docx$/i.test(x.name || '') || bytes[0] !== 80 || bytes[1] !== 75) return { error: 'The file must be a Word document saved as .docx.' };
+  return { blob: Utilities.newBlob(bytes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', cleanName(x.name)) };
+}
+
+function queue_(x, kind) { x.job = kind; x.jobAt = new Date().toISOString(); x.tries = 0; x.taken = ''; x.told = false; }
+
+function text_(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, max); }
+
+function authorProof_(id, rec, p, b) {
+  if (!p || !same_(b.token, token_(id, 'authors'))) return { ok: false, code: 'link', error: 'This link is not valid.' };
+  var back = function () { return pageAction_({ action: 'status', id: id, token: b.token }); };
+
+  if (b.action === 'final') {
+    var doc = docx_(b.files), given = Array.isArray(b.authors) ? b.authors : [], own = authorRows_(p);
+    if (doc.error) return { ok: false, error: doc.error };
+    if (given.length !== own.length) return { ok: false, error: 'The list of authors has changed. Reload the page and try again.' };
+    var authors = own.map(function (a, i) {
+      var g = given[i] || {}, orcid = /(\d{4}-\d{4}-\d{4}-\d{3}[\dX])\s*\/?$/i.exec(text_(g.orcid, 60));
+      return { name: text_(g.name, 120) || a.name, email: a.email, corresponding: a.corresponding, equal: g.equal === true,
+        affiliation: text_(g.affiliation, 600) || a.affiliation, orcid: orcid ? orcid[1].toUpperCase() : '', bad: !!text_(g.orcid, 60) && !orcid };
+    });
+    var bad = authors.filter(function (a) { return a.bad; })[0];
+    if (bad) return { ok: false, error: 'The ORCID iD of ' + bad.name + ' is not complete. It has 16 digits, such as 0000-0002-1825-0097.' };
+    var done = withLock_(function () {
+      var x = getRec_(id);
+      if (x.stage !== 'accepted') return false;
+      doc.blob.setName(id + ' final V1 - ' + doc.blob.getName());
+      x.prod = { version: 1, authors: authors, funding: text_(b.funding, 1000), corrections: [], word: '' };
+      x.prod.word = folderOf_(id, p, x).createFile(doc.blob).getId();
+      queue_(x.prod, 'typeset');
+      move_(x, 'typesetting');
+      putRec_(id, x);
+      return true;
+    });
+    if (!done) return { ok: false, error: 'The final file has already been received.' };
+    afterwards_(function () {});
+    return back();
+  }
+
+  if (b.action === 'prooffile') {
+    if (['proof', 'corrections', 'approved'].indexOf(rec.stage) < 0) return { ok: false, error: 'There is no proof at the moment.' };
+    return file_(rec.prod.pdf, id + ' proof ' + rec.prod.version + '.pdf');
+  }
+
+  if (b.action === 'proofanswer') {
+    var ok = b.answer === 'approve', words = text_(b.text, 20000);
+    if (!ok && b.answer !== 'correct') return { ok: false, error: 'Unknown request.' };
+    if (ok && b.checked !== true) return { ok: false, error: 'Please tick the box to confirm that you have checked the proof.' };
+    if (!ok && words.length < 5) return { ok: false, error: 'List your corrections first.' };
+    var saved = withLock_(function () {
+      var x = getRec_(id);
+      if (x.stage !== 'proof' || x.prod.version !== b.version) return null;    // a second click, or an older proof
+      if (ok) x.prod.approvedAt = new Date().toISOString();
+      else x.prod.corrections.push({ at: new Date().toISOString(), version: x.prod.version, text: words, major: b.major === true });
+      x.prod.told = false; x.prod.nudges = 0;
+      move_(x, ok ? 'approved' : 'corrections');
+      putRec_(id, x);
+      return x;
+    });
+    if (!saved) return { ok: false, error: 'This proof has already been answered, or a newer one is ready. Reload the page.' };
+    afterwards_(function () {
+      if (ok) tellProduction_(id, saved, p, 'The authors have approved the proof. The article can be published.', 'Publish the article');
+      else {
+        tellProduction_(id, saved, p, 'The authors have sent corrections to the proof' + (b.major === true ? ', and say that some change the results, conclusions or authors. The handling editor has been asked to look at those first' : '') + ':\n\n' + words, 'Open the article');
+        if (b.major === true) tellHandler_(id, saved, p, 'The authors have asked for corrections to the proof that change the results, conclusions or authors. Please tell the editorial office whether they are acceptable.\n\n' + (contact_(p).conflict ? '' : words));
+      }
+    });
+    return back();
+  }
+  return { ok: false, error: 'Unknown request.' };
+}
+
+function file_(fileId, name) {
+  var f = DriveApp.getFileById(fileId);
+  return { ok: true, name: name || f.getName(), type: f.getMimeType(), data: Utilities.base64Encode(f.getBlob().getBytes()) };
+}
+
+// Goes to whoever takes the office's notices for this paper: see contact_.
+function tellProduction_(id, rec, p, text, button) {
+  var to = rec.demo ? p.email : (contact_(p).email || officeEmail_());
+  sendToAuthor(letter_({ to: to, replyTo: officeEmail_(), subject: (rec.demo ? '[TEST, office] ' : '[') + JOURNAL + '] ' + id + ': ' + STAGES[rec.stage].label.toLowerCase(),
+    paras: [text, 'Reference: ' + id + '\nTitle: ' + p.title], button: [button, officeLink_(id)] }));
+}
+
+function sendProof_(id, rec, p, again) {
+  sendToAuthor(letter_({ to: p.email, replyTo: officeEmail_(), subject: (rec.demo ? '[TEST, author] ' : '') + JOURNAL + ': ' + (again ? 'reminder, ' : '') + 'proof of your article (' + id + ')',
+    paras: ['Dear ' + p.name + ',', again ? 'We are waiting for your answer on the proof of your article. It cannot be published until you have approved it.' : 'The proof of your article is ready. Please check it and either approve it or list your corrections on the page below.',
+      'Reference: ' + id + '\nTitle: ' + p.title + (again ? '' : '\nPlease answer by ' + Utilities.formatDate(new Date(rec.prod.due), 'GMT', 'd MMMM yyyy')),
+      'Please check the names and affiliations of all authors, every table and figure, numbers and units, and the references. This is the last chance to make corrections before publication.'],
+    button: ['Check the proof', authorLink_(id)] }));
+}
+
+// Moves a typeset paper on to its authors. Called inside the lock.
+function toAuthors_(x) {
+  x.prod.due = new Date(Date.now() + DAYS_TO_PROOF * 86400000).toISOString();
+  x.prod.reminded = false; x.prod.told = false; x.prod.hold = false;
+  move_(x, 'proof');
+}
+
+/* ----- produce.html, for the editorial office ----- */
+
+function office_(id, rec, p, b) {
+  if (!p || !same_(b.token, token_(id, 'office'))) return { ok: false, code: 'link', error: 'This link is not valid.' };
+  var x = rec.prod;
+  if (b.action === 'produce') return officeView_(id, rec, p);
+  if (!x) return { ok: false, error: 'The authors have not sent the final file yet.' };
+  if (b.action === 'producefile') return b.which === 'word' ? file_(x.word) : x.pdf ? file_(x.pdf) : { ok: false, error: 'There is no proof yet.' };
+
+  var out;
+  if (b.action === 'produceword') {      // a corrected Word file: typeset it again
+    var doc = docx_(b.files);
+    if (doc.error) return { ok: false, error: doc.error };
+    out = withLock_(function () {
+      var r = getRec_(id);
+      if (r.stage === 'published' || r.prod.job === 'publish') return 'The article is already published or being published.';
+      r.prod.version++;
+      doc.blob.setName(id + ' final V' + r.prod.version + ' - ' + doc.blob.getName().replace(/^MS-\S+ final V\d+ - /, ''));
+      r.prod.word = folderOf_(id, p, r).createFile(doc.blob).getId();
+      r.prod.hold = false; r.prod.approvedAt = '';
+      queue_(r.prod, 'typeset');
+      move_(r, 'typesetting');
+      putRec_(id, r);
+    });
+  } else if (b.action === 'producesend') {   // send the proof although the typesetting had remarks
+    out = withLock_(function () {
+      var r = getRec_(id);
+      if (r.stage !== 'typesetting' || r.prod.job || !r.prod.pdf || r.prod.pdfVersion !== r.prod.version) return 'There is no new proof to send.';
+      toAuthors_(r);
+      sendProof_(id, r, p);        // if it cannot be sent, the stage stays
+      putRec_(id, r);
+    });
+  } else if (b.action === 'producepublish') {
+    if (rec.demo) return { ok: false, error: 'This is a test manuscript, so it cannot be published.' };
+    var f = b.final || {}, fin = { title: text_(f.title, 500), doi: text_(f.doi, 100).replace(/^https?:\/\/doi\.org\//i, ''), date: text_(f.date, 10) };
+    ['volume', 'issue', 'firstpage'].forEach(function (k) { fin[k] = Number(f[k]); });
+    if (!fin.title) return { ok: false, error: 'Enter the title.' };
+    if (![fin.volume, fin.issue, fin.firstpage].every(function (n) { return n > 0 && n < 100000 && Math.floor(n) === n; })) return { ok: false, error: 'Volume, issue and first page must be whole numbers.' };
+    if (!/^10\.\d{4,9}\/[A-Za-z0-9._;()\/-]+$/.test(fin.doi)) return { ok: false, error: 'The DOI looks wrong. It should look like 10.59118/ABCD1234.' };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fin.date) || isNaN(new Date(fin.date))) return { ok: false, error: 'Enter the publication date.' };
+    out = withLock_(function () {
+      var r = getRec_(id);
+      if (r.stage !== 'approved') return 'The authors have not approved the proof.';
+      if (r.prod.job) return 'The article is already being published.';
+      r.prod.final = fin; r.prod.error = '';
+      queue_(r.prod, 'publish');
+      putRec_(id, r);
+    });
+  } else return { ok: false, error: 'Unknown request.' };
+  if (out) return { ok: false, error: out };
+  afterwards_(function () {});
+  return officeView_(id, getRec_(id), p);
+}
+
+function officeView_(id, rec, p) {
+  var x = rec.prod || {}, last = config_().lastPublished || { volume: '', issue: '', lastpage: 325 };
+  return { ok: true, id: id, title: p.title, type: p.type, author: { name: p.name, email: p.email }, stage: rec.stage, label: STAGES[rec.stage].label, since: rec.since,
+    version: x.version, job: x.job || '', error: x.error || '', checks: x.checks || [], stops: x.stops || [], hold: !!x.hold,
+    hasPdf: !!x.pdf, corrections: x.corrections || [], due: x.due, url: x.url || '', final: x.final || null,
+    suggest: { volume: last.volume, issue: last.issue, firstpage: last.lastpage + 1 } };
+}
+
+/* ----- the typesetting service ----- */
+
+function worker_(b) {
+  var key = PropertiesService.getScriptProperties().getProperty('TYPESET_KEY');
+  if (!key || !same_(b.key, key)) return { ok: false, error: 'Not allowed.' };
+
+  if (b.action === 'job') {
+    // A job whose run broke off is offered again after an hour, three times in all.
+    var id = withLock_(function () {
+      var recs = allRecs_(), pick = Object.keys(recs).filter(function (k) {
+        var x = recs[k].prod;
+        return x && x.job && x.tries < 3 && (!x.taken || olderThan_(x.taken, 1 / 24));
+      })[0];
+      if (!pick) return '';
+      recs[pick].prod.taken = new Date().toISOString();
+      recs[pick].prod.tries++;
+      putRec_(pick, recs[pick]);
+      return pick;
+    });
+    if (!id) return { ok: true, job: null };
+    var rec = getRec_(id), p = paper_(id, rec), x = rec.prod;
+    var when = function (stage) { return rec.history.filter(function (h) { return h.stage === stage; }).map(function (h) { return h.at.slice(0, 10); }).pop() || ''; };
+    return { ok: true, job: { id: id, kind: x.job, version: x.version, title: p.title, type: p.type, authors: x.authors, funding: x.funding,
+      received: rec.history[0].at.slice(0, 10), accepted: when('accepted'), final: x.job === 'publish' ? x.final : null,
+      word: Utilities.base64Encode(DriveApp.getFileById(x.word).getBlob().getBytes()) } };
+  }
+
+  if (b.action === 'jobdone') {
+    var list = function (v) { return (Array.isArray(v) ? v : []).slice(0, 60).map(function (t) { return text_(t, 400); }); };
+    var jid = String(b.id || ''), told = null, r = null, paper = null;
+    withLock_(function () {
+      r = getRec_(/^MS-(\d{4}-\d{4}|TEST)$/.test(jid) ? jid : '-');
+      if (!r || !r.prod || r.prod.job !== b.kind || r.prod.version !== b.version) return;   // overtaken by a newer file
+      paper = paper_(jid, r);
+      var x = r.prod;
+      if (b.kind === 'typeset') {
+        x.checks = list(b.checks); x.stops = list(b.stops);
+        if (b.pdf) {
+          x.pdf = folderOf_(jid, paper, r).createFile(Utilities.newBlob(Utilities.base64Decode(b.pdf), 'application/pdf', jid + ' proof V' + x.version + '.pdf')).getId();
+          x.pdfVersion = x.version;
+        }
+        x.job = ''; x.hold = !b.pdf || x.stops.length > 0;
+        if (!x.hold) toAuthors_(r);
+        told = x.hold ? 'hold' : 'proof';
+      } else if (b.error) {
+        x.job = ''; x.error = text_(b.error, 400); told = 'failed';
+      } else {
+        x.job = ''; x.url = text_(b.url, 200); x.pages = text_(b.pages, 20);
+        move_(r, 'published');
+        var c = config_();
+        c.lastPublished = { volume: x.final.volume, issue: x.final.issue, lastpage: Number(b.lastpage) };
+        putRec_('config', c);
+        told = 'published';
+      }
+      putRec_(jid, r);
+    });
+    if (told) afterwards_(function () {
+      if (told === 'proof') sendProof_(jid, r, paper);
+      if (told === 'hold') tellProduction_(jid, r, paper, 'The article could not be typeset cleanly, so nothing was sent to the authors. Please look at these points:\n\n- ' + (r.prod.stops.join('\n- ') || 'Unknown problem') +
+        '\n\nYou can upload a corrected Word file, or send the proof as it is.', 'Open the article');
+      if (told === 'failed') tellProduction_(jid, r, paper, 'The article could not be published: ' + r.prod.error, 'Open the article');
+      if (told === 'published') {
+        r.prod.authors.forEach(function (a) {
+          try {
+            sendToAuthor(letter_({ to: a.email, replyTo: officeEmail_(), subject: JOURNAL + ': your article is published',
+              paras: ['Dear ' + a.name + ',', 'Your article has been published in ' + JOURNAL + '. It is free for everyone to read.', 'Title: ' + r.prod.final.title.replace(/\*/g, '') + '\nDOI: https://doi.org/' + r.prod.final.doi],
+              button: ['Read the article', r.prod.url] }));
+            Utilities.sleep(2500);
+          } catch (err) { console.error(err); }
+        });
+        tellProduction_(jid, r, paper, 'The article is published: ' + r.prod.url + '\n\nPlease register its DOI, ' + r.prod.final.doi + ', at Crossref now. Until then the DOI link does not work.', 'Open the article');
+      }
+    });
+    return { ok: true };
+  }
+  return { ok: false, error: 'Unknown request.' };
+}
+
+// Reminders after acceptance. Like the others, nothing waits unnoticed and nobody is reminded for ever.
+function chaseProofs_() {
+  var recs = allRecs_(), left = 5;
+  Object.keys(recs).forEach(function (id) {
+    if (!left || ['accepted'].concat(PRODUCTION).indexOf(recs[id].stage) < 0 || recs[id].stage === 'published') return;
+    var what = '', rec, p = paper_(id, recs[id]);
+    if (!p) return;
+    withLock_(function () {
+      rec = getRec_(id);
+      var x = rec.prod;
+      if (rec.stage === 'accepted') {
+        var chase = rec.chase && rec.chase.since === rec.since ? rec.chase : { since: rec.since, count: 0, at: rec.since };
+        if (chase.count < 2 && olderThan_(chase.at, DAYS_IDLE)) { chase.count++; chase.at = new Date().toISOString(); rec.chase = chase; what = 'word'; }
+      } else if (x.job) {
+        if (!x.told && olderThan_(x.jobAt, 1)) { x.told = true; what = 'stuck'; }
+      } else if (rec.stage === 'proof') {
+        if (!x.reminded && olderThan_(x.due, 0)) { x.reminded = true; what = 'proof'; }
+        else if (x.reminded && !x.told && olderThan_(x.due, DAYS_TO_PROOF)) { x.told = true; what = 'silent'; }
+      } else if ((x.nudges || 0) < 3 && olderThan_(x.nudgedAt > rec.since ? x.nudgedAt : rec.since, DAYS_IDLE)) {
+        x.nudges = (x.nudges || 0) + 1; x.nudgedAt = new Date().toISOString(); what = 'office';
+      }
+      if (what) putRec_(id, rec);
+    });
+    if (!what) return;
+    left--;
+    try {
+      if (what === 'word') sendToAuthor(letter_({ to: p.email, replyTo: officeEmail_(), subject: JOURNAL + ': final file for your accepted manuscript ' + id,
+        paras: ['Dear ' + p.name + ',', 'Your manuscript has been accepted, and we still need the final Word file to typeset it.', 'Reference: ' + id + '\nTitle: ' + p.title], button: ['Upload the final file', authorLink_(id)] }));
+      if (what === 'proof') sendProof_(id, rec, p, true);
+      if (what === 'silent') tellProduction_(id, rec, p, 'The authors have not answered the proof, although they were reminded. Please write to ' + p.name + ' <' + p.email + '>. The article is not published without their approval.', 'Open the article');
+      if (what === 'stuck') tellProduction_(id, rec, p, 'The typesetting service has not finished this article for more than a day. Please tell Claude, or check the Actions tab of the website\'s GitHub repository.', 'Open the article');
+      if (what === 'office') tellProduction_(id, rec, p, rec.stage === 'approved' ? 'The authors have approved the proof and the article is waiting to be published.'
+        : rec.stage === 'corrections' ? 'The authors\' corrections are still waiting. Please make them in the Word file and upload it.' : 'This article is waiting for you: the typesetting had remarks.', 'Open the article');
+    } catch (err) { console.error(err); }
+    Utilities.sleep(3000);
+  });
 }
 
 

@@ -8,7 +8,7 @@ system already knows (authors, dates, DOI, pages). Problems that a person has
 to look at are printed, one per line, starting with CHECK, or STOP when the
 proof should not go to the authors as it is.
 """
-import argparse, json, re, shutil, subprocess, sys, tempfile
+import argparse, collections, copy, json, re, shutil, subprocess, sys, tempfile, unicodedata
 from pathlib import Path
 import pymupdf, typst
 from PIL import Image
@@ -69,15 +69,15 @@ class Doc:
         pat = r"https?://[^\s)\]]+[^\s)\].,;]|(?<=[(\[])\d{1,3}(?:\s?[,–-]\s?\d{1,3})*(?=[)\]])|\b(?:[Ff]ig(?:ure|s)?\.?|Tables?) \d+"
         for m in re.finditer(pat, s):
             out.append(esc(s[pos:m.start()])); t = m[0]; pos = m.end()
-            if t.startswith("http"): out.append(f'#link("{t}")[{esc(t)}]')
+            if t.startswith("http"): out.append(f'#link("{t}")[{esc(t)}];')
             elif t[0].isdigit():
                 if self.nrefs and all(1 <= int(n) <= self.nrefs for n in re.findall(r"\d+", t)):
-                    out.append(re.sub(r"\d+", lambda k: f"#link(<ref-{int(k[0])}>)[{k[0]}]", t))
+                    out.append(re.sub(r"\d+", lambda k: f"#link(<ref-{int(k[0])}>)[{k[0]}];", t))
                 else: out.append(esc(t))
             else:
                 kind = "tab" if t.startswith("T") else "fig"; n = int(re.search(r"\d+$", t)[0])
                 known = self.tabs if kind == "tab" else self.figs
-                out.append(f"#link(<{kind}-{n}>)[{esc(t).replace(' ', '~')}]" if n in known else esc(t))
+                out.append(f"#link(<{kind}-{n}>)[{esc(t).replace(' ', '~')}];" if n in known else esc(t))
         out.append(esc(s[pos:]))
         return "".join(out)
 
@@ -92,16 +92,16 @@ class Doc:
             else:
                 flush()
                 if t == "LineBreak": out.append(" ")
-                elif t == "Emph": out.append(f"#emph[{self.inl(c, links)}]")
-                elif t == "Strong": out.append(f"#strong[{self.inl(c, links)}]")
+                elif t == "Emph": out.append(f"#emph[{self.inl(c, links)}];")
+                elif t == "Strong": out.append(f"#strong[{self.inl(c, links)}];")
                 elif t == "Superscript":
-                    out.append("°" if plain(c) == "°" else f"#super[{self.inl(c, False)}]")
-                elif t == "Subscript": out.append(f"#sub[{self.inl(c, False)}]")
-                elif t == "Link": out.append(f"#link({json.dumps(c[2][0], ensure_ascii=False)})[{self.inl(c[1], False)}]")
+                    out.append("°" if plain(c) == "°" else f"#super[{self.inl(c, False)}];")
+                elif t == "Subscript": out.append(f"#sub[{self.inl(c, False)}];")
+                elif t == "Link": out.append(f"#link({json.dumps(c[2][0], ensure_ascii=False)})[{self.inl(c[1], False)}];")
                 elif t in ("Span", "SmallCaps", "Underline"): out.append(self.inl(c[1] if t == "Span" else c, links))
                 elif t == "Quoted": out.append(esc(plain(x)))
                 elif t == "Math": out.append(math(x))
-                elif t == "Note": out.append("#footnote[" + " ".join(self.inl(b["c"]) for b in c if b["t"] in ("Para", "Plain")) + "]")
+                elif t == "Note": out.append("#footnote[" + " ".join(self.inl(b["c"]) for b in c if b["t"] in ("Para", "Plain")) + "];")
                 elif t != "Image": check(f"something in the text could not be read ({t})", True); out.append(esc(plain(x)))
         flush()
         # typesetting only: a multiplication sign in powers of ten
@@ -116,21 +116,56 @@ def images(x):
     return []
 
 
-CAP = re.compile(r"^\s*(Supplementary )?(Fig(?:ure)?\.?|Table)\s*(\d+)\s*[.:]?\s*", re.I)
+# A caption has a full stop or colon after its number; "Table 1 shows that" is ordinary text.
+CAP = re.compile(r"^\s*(Supplementary )?(Fig(?:ure)?\.?|Table)\s*(\d+)\s*[.:]\s*", re.I)
+
+
+def tokens(t):
+    t = unicodedata.normalize("NFKC", t); t = re.sub(r"(?<=\d)\s*[x×]\s*(?=10)", " ", t)
+    return re.findall(r"[^\W_]+", re.sub(r"[-‐‑‒–—−\u00ad]\s*", "", t))
+
+
+def spaced(x):
+    """All the words of a document, with equations left out and blocks kept apart."""
+    if isinstance(x, list): return "".join(spaced(i) for i in x)
+    if not isinstance(x, dict): return ""
+    t, c = x.get("t"), x.get("c")
+    if t in ("Math", "RawInline", "RawBlock", "Image"): return "" if t != "Image" else ""
+    if t in ("Str", "Space", "SoftBreak", "LineBreak", "Code"): return plain(x)
+    if t == "Note": return " " + spaced(c) + " "
+    if t in ("Para", "Plain", "Header", "CodeBlock"): return "\n" + (c[1] if t == "CodeBlock" else spaced(c)) + "\n"
+    return spaced(c) if c is not None else ""
+
+
+def lost_words(blocks, main, opt):
+    """Words of the Word file that are not in the PDF. Set again without hyphens, so that line ends do not matter."""
+    tpl = main.parent / "template.typ"; keep = tpl.read_text(); pdf = main.parent / "check.pdf"
+    tpl.write_text(keep.replace('region: "GB",', 'region: "GB", hyphenate: false,', 1).replace("calc.rem(n, 5) == 0", "false"))
+    try: typst.compile(str(main), output=str(pdf), **opt)
+    finally: tpl.write_text(keep)
+    text = "\n".join(p.get_text() for p in pymupdf.open(pdf))
+    have = collections.Counter(tokens(text)); solid = "".join(tokens(text))      # a web address can be broken anywhere
+    return [w for w in (collections.Counter(tokens(spaced(blocks))) - have).elements() if not (len(w) > 11 and w in solid)]
+
+
+def drop(inl, n):
+    """The same text without its first n characters, whatever formatting they have."""
+    out = []
+    for x in inl:
+        k = len(plain(x))
+        if n >= k: n -= k; continue
+        if n > 0:
+            if x["t"] == "Str": x = {"t": "Str", "c": x["c"][n:]}
+            elif x["t"] in ("Strong", "Emph", "Underline", "Superscript", "Subscript", "SmallCaps", "Strikeout"): x = {"t": x["t"], "c": drop(x["c"], n)}
+            elif x["t"] in ("Span", "Link"): x = {"t": x["t"], "c": [x["c"][0], drop(x["c"][1], n), *x["c"][2:]]}
+            n = 0
+        out.append(x)
+    return out
 
 
 def split_caption(inl):
-    """Drop the 'Table 1:' label from a caption, whatever formatting it has."""
-    n = len(CAP.match(plain(inl))[0]); inl = json.loads(json.dumps(inl)); out = []
-    for x in inl:
-        p = plain(x)
-        if n >= len(p) > 0: n -= len(p); continue
-        if n > 0:
-            tgt = x
-            while tgt["t"] != "Str": tgt = tgt["c"][0] if isinstance(tgt["c"], list) else tgt
-            tgt["c"] = tgt["c"][n:]; n = 0
-        out.append(x)
-    return out
+    """Drop the 'Table 1:' label from a caption."""
+    return drop(inl, len(CAP.match(plain(inl))[0]))
 
 
 def table(doc, node, caption, notes, num):
@@ -181,7 +216,7 @@ def table(doc, node, caption, notes, num):
     al = "(" + ", ".join(("center" if numeric[c] > len(B) / 2 else "left") + " + horizon" for c in range(ncol)) + ",)"
     def cell(col, rs, cs, bl, header=False, group=False, rs_left=None):
         body = " \\ ".join(doc.inl(b["c"], links=False) for b in bl)
-        if header: body = re.sub(r"^#strong\[(.*)\]$", r"\1", body); body = f'#text(weight: "semibold", fill: teal)[{body}]'
+        if header: body = re.sub(r"^#strong\[(.*)\];$", r"\1", body); body = f'#text(weight: "semibold", fill: teal)[{body}]'
         if group: return f'table.cell(colspan: {cs}, fill: mist, align: left)[#text(weight: "semibold")[{body}]]'
         a = [f"rowspan: {rs}"] if rs > 1 else []
         if cs > 1: a += [f"colspan: {cs}", "align: center"]
@@ -219,6 +254,29 @@ def table(doc, node, caption, notes, num):
     return "\n".join(out)
 
 
+SECTIONS = {"abstract", "introduction", "background", "materials and methods", "methods", "material and methods", "methodology", "results",
+            "results and discussion", "discussion", "conclusion", "conclusions", "references", "declarations", "acknowledgements",
+            "acknowledgments", "funding", "author contributions", "conflict of interest", "conflicts of interest", "competing interests",
+            "data availability", "data availability statement", "ethics approval", "supplementary material", "supplementary information"}
+name = lambda b: re.sub(r"^[\d.\s]+|[\s:.]+$", "", plain(b["c"][2] if b["t"] == "Header" else b["c"])).lower()
+
+
+def headings(blocks):
+    """Many authors make headings bold instead of using Word's styles. Recognise those, if the styles are missing."""
+    if {"abstract", "references"} <= {name(b) for b in blocks if b["t"] == "Header"}: return blocks
+    out, made = [], 0
+    for b in blocks:
+        if b["t"] in ("Para", "Plain"):
+            t = plain(b["c"]).strip(); solid = bool(t) and all(x["t"] in ("Strong", "Space", "SoftBreak") or not plain(x).strip(" :") for x in b["c"])
+            if name(b) in SECTIONS or solid and len(t) < 160 and not CAP.match(t) and not images(b):
+                inl = [y for x in b["c"] for y in (x["c"] if x["t"] == "Strong" else [x])]
+                b = {"t": "Header", "c": [1 if name(b) in SECTIONS else 2, ["", [], []], inl]}; made += 1
+        elif b["t"] == "Header": b = {"t": "Header", "c": [1 if name(b) in SECTIONS else 2, *b["c"][1:]]}
+        out.append(b)
+    if made: check(f"{made} headings were recognised by their bold text, not by Word's heading styles; check that each heading in the proof is right")
+    return out
+
+
 def build(docx, meta, out, logo="emblem"):
     """Write the PDF to out and return what page.py needs for the web page."""
     problems.clear(); stops.clear(); WIDE.clear()
@@ -227,6 +285,9 @@ def build(docx, meta, out, logo="emblem"):
     if run.returncode: raise Unusable("The file could not be read as a Word document (.docx).")
     ast = json.loads(run.stdout)
     blocks = ast["blocks"]
+    while any(b["t"] == "Div" for b in blocks):
+        blocks = [x for b in blocks for x in (b["c"][1] if b["t"] == "Div" else [b])]
+    blocks = headings(blocks)
     # Any heading level the author used is fine as long as it is consistent.
     heads = [b["c"][0] for b in blocks if b["t"] == "Header"]
     if not heads: raise Unusable("The Word file has no Heading styles, so its sections cannot be recognised. Please apply Word's Heading 1 and Heading 2 styles to the headings.")
@@ -234,10 +295,13 @@ def build(docx, meta, out, logo="emblem"):
     for b in blocks:
         if b["t"] == "Header" and b["c"][0] == top: secs.append((plain(b["c"][2]).strip().rstrip(":"), b, []))
         elif secs: secs[-1][2].append(b)
-        elif plain(b.get("c")).strip(): check(f"text before the first heading was left out: {plain(b['c'])[:60]}")
+        elif plain(b.get("c")).strip():
+            t = " ".join(plain(b["c"]).split())
+            if tokens(t.lower()) != tokens(meta["title"].lower()): check(f"text before the first heading was left out: {t[:60]}")
     names = [s[0].lower() for s in secs]
     for need in ("abstract", "references"):
         if need not in names: check(f"there is no heading called {need.capitalize()}", True)
+    source = copy.deepcopy(blocks[next(i for i, b in enumerate(blocks) if b["t"] == "Header" and b["c"][0] == top):])
     # references, one per paragraph or list item
     refs = []; tail = []
     for n, _, bl in secs:
@@ -252,11 +316,7 @@ def build(docx, meta, out, logo="emblem"):
         for i, r in enumerate(refs, 1):
             m = re.match(r"\s*(\d+)[.)]\s*", plain(r))
             if int(m[1]) != i: check(f"reference {m[1]} is out of order")
-            k = len(m[0])
-            while k > 0:
-                p = plain(r[0])
-                if len(p) <= k: k -= len(p); r.pop(0)
-                else: r[0]["c"] = r[0]["c"][k:]; k = 0
+            r[:] = drop(r, len(m[0]))
     doc = Doc(len(refs) if numbered else 0)
     # pull figures and tables out of the running text, wherever the author put them
     floats = {}; flow = []; pend_img = None; pend_cap = None; last = None
@@ -266,14 +326,23 @@ def build(docx, meta, out, logo="emblem"):
             if b["t"] == "Figure": b = {"t": "Para", "c": b["c"][2][0]["c"]}
             im = images(b) if b["t"] in ("Para", "Plain") else []
             m = CAP.match(plain(b["c"])) if b["t"] in ("Para", "Plain") and not im else None
-            if im: pend_img = im; last = None
+            if pend_cap and b["t"] != "Table":
+                check(f"the caption of Table {pend_cap[0]} is not followed by a table made in Word", True); pend_cap = None
+            if im:
+                if pend_img: check("a picture has no caption that starts with Figure and its number", True)
+                if plain(b["c"]).strip(): check(f"a picture shares its paragraph with text: {plain(b['c']).strip()[:60]}", True)
+                pend_img = im; last = None
+            elif m and m[2].lower().startswith("fig") and not pend_img:
+                check(f"the caption of Figure {m[3]} has no picture just above it", True); last = None
             elif m and m[2].lower().startswith("fig") and pend_img:
-                floats["fig", int(m[3])] = (pend_img, split_caption(b["c"])); pend_img = None; last = None
+                floats["fig", int(m[3])] = (pend_img, split_caption(b["c"])); pend_img = None; last = ("fig", int(m[3]))
             elif m and m[2].lower() == "table": pend_cap = (int(m[3]), split_caption(b["c"])); last = None
             elif b["t"] == "Table":
-                if not pend_cap: check("a table has no caption above it"); pend_cap = (max([k[1] for k in floats if k[0] == "tab"] + [0]) + 1, [])
+                if not pend_cap: check("a table has no caption above it that starts with Table and its number", True); pend_cap = (max([k[1] for k in floats if k[0] == "tab"] + [0]) + 1, [])
                 last = ("tab", pend_cap[0]); floats[last] = (b, pend_cap[1], []); pend_cap = None
-            elif last and b["t"] in ("Para", "Plain") and (sink is None or plain(b["c"]).lstrip().startswith(("*", "Note"))):
+            elif last and last[0] == "fig" and b["t"] in ("Para", "Plain") and re.match(r"\s*(\([A-Za-z]\)|[A-Z][.:)])\s", plain(b["c"])):
+                floats[last][1].extend([{"t": "Space"}] + b["c"])      # "(A) ..." below a figure belongs to its caption
+            elif last and last[0] == "tab" and b["t"] in ("Para", "Plain") and (sink is None or plain(b["c"]).lstrip().startswith(("*", "Note"))):
                 floats[last][2].append(b["c"])
             elif sink is None: check(f"text after the references was left out: {plain(b.get('c'))[:60]}")
             else: last = None; sink.append(b)
@@ -281,6 +350,8 @@ def build(docx, meta, out, logo="emblem"):
         if s[0].lower() in ("abstract", "references"): continue
         flow.append(s[1]); scan(s[2], flow)
     scan(tail, None)
+    if pend_img: check("a picture has no caption that starts with Figure and its number", True)
+    if pend_cap: check(f"the caption of Table {pend_cap[0]} is not followed by a table made in Word", True)
     doc.figs = {n for k, n in floats if k == "fig"}; doc.tabs = {n for k, n in floats if k == "tab"}
     def emit(key):
         kind, n = key
@@ -335,10 +406,10 @@ def build(docx, meta, out, logo="emblem"):
     meta["plaintitle"] = meta["title"].replace("*", "")
     shutil.copytree(HERE / "logo", work / "logo"); shutil.copy(HERE / "template.typ", work)
     meta["logo"] = {"site": "logo/site-mark.svg", "emblem": "logo/emblem.png"}[logo]
-    title = re.sub(r"\\\*(.+?)\\\*", r"#emph[\1]", esc(meta.pop("title"))); (work / "meta.json").write_text(json.dumps(meta, ensure_ascii=False))
+    title = re.sub(r"\\\*(.+?)\\\*", r"#emph[\1];", esc(meta.pop("title"))); (work / "meta.json").write_text(json.dumps(meta, ensure_ascii=False))
     src = ['#import "template.typ": *', '#let meta = json("meta.json")', f"#meta.insert(\"title\", [{title}])",
            "#show: article.with(meta, abstract: [" + "\n\n".join(ab) + f"], keywords: [{kw}])", *body,
-           "= References", "#refs((" + ", ".join(f"[{doc.inl(r, links=True)}]" for r in refs) + f",), numbered: {str(numbered).lower()})",
+           "= References", "#refs((" + "".join(f"[{doc.inl(r, links=True)}]," for r in refs) + f"), numbered: {str(numbered).lower()})",
            "#endnote[#strong[Publisher's note.] The publishers remain neutral with regard to jurisdictional claims in published maps and institutional affiliations.]"]
     opt = dict(font_paths=[str(HERE / "fonts")], ignore_system_fonts=True)
     main = work / "main.typ"; at = {}
@@ -360,6 +431,8 @@ def build(docx, meta, out, logo="emblem"):
         if not todo: break
         at["%s-%d" % todo[0]] = "bottom"
     for k, n in jumps: check(f"{k} {n} appears before a lower-numbered one; it needs moving by hand", True)
+    lost = lost_words(source, main, opt)
+    if lost: check(f"{len(lost)} words of the Word file are missing from the proof: {', '.join(lost[:12])}", True)
     return dict(work=work, meta=meta, abstract=abstract, flow=flow, floats=floats, refs=refs, numbered=numbered, title=meta["plaintitle"])
 
 
