@@ -515,7 +515,7 @@
       if (!data.ok) throw new Error(data.error || 'The server did not accept the submission.');
       say('ok', 'Manuscript received: ' + data.id,
         'Thank you. A confirmation has been emailed to ' + fields.email +
-        (data.notified ? ' and to ' + data.notified + ' co-author' + (data.notified === 1 ? '' : 's') : '') + '. Please quote ' + data.id + ' in any correspondence with the editorial office.');
+        (data.notified ? ' and to ' + data.notified + ' co-author' + (data.notified === 1 ? '' : 's') : '') + '. Please quote ' + data.id + ' in any correspondence with the editorial office.' + (data.status ? ' The email also has a link that shows the status of your manuscript.' : ''));
       Array.prototype.forEach.call(form.querySelectorAll('input,select,textarea,button'), function (f) { f.disabled = true; });
       sendBtn.textContent = 'Submitted';
     } catch (err) {
