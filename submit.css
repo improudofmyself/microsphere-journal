@@ -99,6 +99,10 @@
 .slot li button:hover:not(:disabled){background:var(--panel);color:var(--ink);border-color:var(--line)}
 .slot li button:disabled{opacity:.25;cursor:default}
 .slot li button.rm:hover{color:var(--accInk)}
+.slot li .num{display:flex;align-items:center;gap:6px;flex:none;font-weight:600}
+.sub .slot li .num input,.sub .slot li .num select{width:64px;min-height:38px;padding:5px 8px;font-size:15px}
+.sub .slot li .num select{width:auto}
+@media(max-width:600px){.slot li:has(.num){flex-wrap:wrap}.slot li .num{order:-1;flex:1 0 100%}}
 .slot .err{grid-column:1/-1;color:var(--accInk);font-size:14px;font-weight:600}
 .slot .err:empty{display:none}
 .total{display:grid;gap:6px;font-size:14px;color:var(--soft)}

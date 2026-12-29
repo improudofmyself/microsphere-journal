@@ -28,12 +28,14 @@ If something breaks, open the file's **History**, pick the last good version, an
 | What you see on the site | File to edit |
 | --- | --- |
 | Homepage, including the current issue | `index.html` |
+| Call for papers and its deadline | `index.html` (section `id="call"`, with the date and names inside two pictures: `images/call-for-papers-2026.jpg` and `images/call-for-papers-2026-phone.jpg`) and `submit.html` (the `cfpbar` strip at the top) |
 | Issues: all volumes and articles | `archive.html` |
 | About the journal, APC waiver, indexing and statistics | `about.html` |
 | Editorial board | `board.html` |
 | Guide for authors | `authors.html` |
 | Submit a manuscript page and form | `submit.html`, with `submit.js` (form logic) and `submit.css` |
 | Where online submissions are sent | `ENDPOINT` at the top of `submit.js`, and `tools/submission-backend.gs` |
+| Journal contact email | the footer of every page, and the Contact section of `about.html` |
 | Colours, fonts and spacing, for all pages | `style.css` |
 | Editors' photos | the `images/` folder |
 | Article PDFs | the `papers/` folder |
@@ -70,3 +72,7 @@ Upload a square photo of about 240 × 240 pixels to the `images/` folder, named 
 
 - Utkarsh Sood's board entry (photo is in `images/`)
 
+
+## Search engines
+
+`sitemap.xml` lists every page and article PDF so Google can find them, and `robots.txt` points Google to it. When you add a new issue, add a line for each new PDF to `sitemap.xml` (or ask Claude to). Leave `robots.txt` and the `canonical` and `og:` tags at the top of each page as they are.

@@ -17,6 +17,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var files = {};          // slot name -> array of File
   var pageCounts = new WeakMap();
+  var numbers = new WeakMap();   // File -> {type, num, auto, rank} for figures, tables and supplementary files
   var merged = null;       // {bytes, url, pages, sizes, parts, name}
   var sending = false;
 
@@ -131,6 +132,12 @@
       return true;
     });
     if (!slot.dataset.multi) incoming = incoming.slice(0, 1);
+    if (slot.dataset.item) {
+      incoming.forEach(function (f, i) { numbers.set(f, guess(slot, f, files[name].concat(incoming.slice(0, i)))); });
+      incoming.sort(function (a, b) {   // fig2 before fig10
+        return numbers.get(a).rank - numbers.get(b).rank || a.name.localeCompare(b.name, undefined, { numeric: true });
+      });
+    }
     if (incoming.length) files[name] = slot.dataset.multi ? files[name].concat(incoming) : incoming;
     slot.querySelector('.err').textContent = bad.length ? bad.join(', ') + ': please upload ' + acc.label + ' files only.' : '';
     if (incoming.length) slot.classList.remove('bad');
@@ -146,23 +153,118 @@
     } catch (e) {
       pageCounts.set(f, -1);
     }
-    render(slot);
+    // Update the text only: a full render would interrupt an author typing a number.
+    var i = files[slot.dataset.slot].indexOf(f);
+    if (i >= 0) slot.querySelectorAll('li .sz')[i].textContent = metaText(f);
+  }
+  function metaText(f) {
+    var k = kind(f), pc = pageCounts.get(f), meta = mb(f.size);
+    if (k === 'pdf') meta += pc == null ? ' · counting pages…' : pc < 0 ? ' · could not be read' : ' · ' + plural(pc, 'page');
+    else if (k === 'png' || k === 'jpg') meta += ' · 1 page';
+    return meta;
+  }
+
+  /* ---------- figure and table numbers ---------- */
+  function isSupp(slot) { return slot.dataset.item === 'Supplementary'; }
+
+  // Start from the number in the file name (fig3.png, Table_S2.pdf); otherwise number by position.
+  function guess(slot, f, others) {
+    var m = /(?:^|[^a-z])(fig|figure|tab|table)[\s._-]*(s?\d{1,3}[a-z]?)(?![a-z0-9])/i.exec(f.name.replace(/\.[^.]+$/, ''));
+    var type = isSupp(slot) ? (/(?:^|[^a-z])tab(?:le)?s?(?![a-z])/i.test(f.name) ? 'Table' : 'Figure') : slot.dataset.item;
+    var num = m && (/^t/i.test(m[1]) ? 'Table' : 'Figure') === type ? m[2].replace(/^s/, 'S') : '';
+    var rank = num ? Number(/\d+/.exec(num)[0]) : 1e6;   // files without a number go last
+    if (num && isSupp(slot) && !/^S/.test(num)) num = 'S' + num;
+    var taken = others.some(function (o) {
+      var n = numbers.get(o); return !n.auto && n.type === type && sameNum(n.num, num);
+    });
+    if (taken) num = '';
+    return { type: type, num: num, auto: !num, rank: rank };
+  }
+  function sameNum(a, b) { return a.toLowerCase() === b.toLowerCase(); }
+
+  // Fill in the numbers the author has not typed: one more than the file before, skipping any in use.
+  function autoNumber(slot) {
+    var arr = files[slot.dataset.slot].map(function (f) { return numbers.get(f); }), last = {}, used = {}, pre = isSupp(slot) ? 'S' : '';
+    arr.forEach(function (n) {
+      if (n.auto) {
+        var k = last[n.type] || 0;
+        do { k++; } while (used[n.type + k] || arr.some(function (o) { return !o.auto && o.type === n.type && sameNum(o.num, pre + k); }));
+        n.num = pre + k;
+        used[n.type + k] = true;
+      }
+      var d = /\d+/.exec(n.num);
+      if (d) last[n.type] = Number(d[0]);
+    });
+  }
+  function cleanNum(v) {
+    return v.trim().replace(/^(?:supplementary\s+)?(?:figure|fig|table|tab)\b[.\s]*/i, '').replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, '');
+  }
+  function itemLabel(slot, f) {
+    var n = numbers.get(f);
+    return (isSupp(slot) ? 'Supplementary ' : '') + n.type + ' ' + n.num;
+  }
+  // Every figure and table needs its own number. Returns the first problem, marked on the form.
+  function checkNumbers() {
+    var problem = null;
+    slots().forEach(function (slot) {
+      if (!slot.dataset.item) return;
+      var seen = {}, boxes = slot.querySelectorAll('.num input'), first = null;
+      files[slot.dataset.slot].forEach(function (f, i) {
+        var n = numbers.get(f), key = (n.type + ' ' + n.num).toLowerCase(), text = '';
+        if (!n.num) text = 'Write a number for ' + f.name + '.';
+        else if (!/^[A-Za-z0-9][A-Za-z0-9.-]*$/.test(n.num)) text = 'Use only letters and digits in the number for ' + f.name + ', such as 1, 2a or S1.';
+        else if (seen[key]) text = itemLabel(slot, f) + ' is used more than once. Give each file its own number, such as 2a and 2b.';
+        seen[key] = true;
+        boxes[i].classList.toggle('bad', !!text);
+        if (text && !first) first = { node: boxes[i], text: text };
+      });
+      slot.querySelector('.err').textContent = first ? first.text : '';
+      problem = problem || first;
+    });
+    return problem;
+  }
+
+  function numberBox(slot, f) {
+    var n = numbers.get(f), box = el('span', { 'class': 'num' });
+    if (isSupp(slot)) {
+      var sel = el('select', { 'aria-label': 'Type of ' + f.name });
+      ['Figure', 'Table'].forEach(function (t) { sel.append(el('option', null, t)); });
+      sel.value = n.type;
+      sel.addEventListener('change', function () { n.type = sel.value; refresh(); });
+      box.append(sel);
+    } else {
+      box.append(el('span', null, n.type));
+    }
+    var inp = el('input', { type: 'text', maxlength: '20', autocomplete: 'off', 'aria-label': n.type + ' number for ' + f.name });
+    inp.value = n.num;
+    inp.addEventListener('input', function () { n.num = cleanNum(inp.value); n.auto = false; refresh(); });
+    inp.addEventListener('blur', function () { inp.value = n.num; });
+    box.append(inp);
+    return box;
+
+    function refresh() {
+      autoNumber(slot);
+      var boxes = slot.querySelectorAll('.num input');
+      files[slot.dataset.slot].forEach(function (o, i) { if (boxes[i] !== inp || numbers.get(o).auto) boxes[i].value = numbers.get(o).num; });
+      Array.prototype.forEach.call(boxes, function (b) { b.classList.remove('bad'); });
+      slot.querySelector('.err').textContent = '';
+      changed();
+    }
   }
 
   function render(slot) {
     var name = slot.dataset.slot, list = slot.querySelector('ul'), arr = files[name];
     list.textContent = '';
     slot.classList.toggle('has', arr.length > 0);
+    if (slot.dataset.item) autoNumber(slot);
     arr.forEach(function (f, i) {
       var k = kind(f), e = ext(f);
       var ft = k === 'pdf' ? 'pdf' : (k === 'png' || k === 'jpg') ? 'img' : (e === 'zip' ? 'zip' : 'doc');
       var li = el('li');
       li.append(el('span', { 'class': 'ft ' + ft, 'aria-hidden': 'true' }, (e || 'file').slice(0, 4).toUpperCase()));
+      if (slot.dataset.item) li.append(numberBox(slot, f));
       var fi = el('span', { 'class': 'fi' });
-      var pc = pageCounts.get(f), meta = mb(f.size);
-      if (k === 'pdf') meta += pc == null ? ' · counting pages…' : pc < 0 ? ' · could not be read' : ' · ' + plural(pc, 'page');
-      else if (k === 'png' || k === 'jpg') meta += ' · 1 page';
-      fi.append(el('span', { 'class': 'fn', title: f.name }, f.name), el('span', { 'class': 'sz' }, meta));
+      fi.append(el('span', { 'class': 'fn', title: f.name }, f.name), el('span', { 'class': 'sz' }, metaText(f)));
       li.append(fi);
       if (slot.dataset.multi) {
         li.append(btn('↑', 'Move ' + f.name + ' up', i === 0, function () { swap(arr, i, i - 1); }),
@@ -179,7 +281,7 @@
     function btn(t, label, dis, fn, noRender) {
       var b = el('button', { type: 'button', 'aria-label': label, title: label }, t);
       b.disabled = dis;
-      b.addEventListener('click', function () { fn(); if (!noRender) { render(slot); changed(); } });
+      b.addEventListener('click', function () { fn(); if (!noRender) { slot.querySelector('.err').textContent = ''; render(slot); changed(); } });
       return b;
     }
   }
@@ -214,6 +316,20 @@
   /* ---------- merging ---------- */
   var A4 = [595.28, 841.89], MARGIN = 36;
 
+  // Print "Figure 2" above a page. The page grows by a strip at the top, so nothing in it is covered.
+  function stamp(page, text, font) {
+    var b = page.getCropBox(), turn = ((page.getRotation().angle % 360) + 360) % 360, H = 26, pad = 10;
+    var x = b.x, y = b.y, w = b.width, h = b.height, strip, at;
+    if (turn === 90) { strip = [x - H, y, H, h]; at = [x - pad, y + 14]; x -= H; w += H; }
+    else if (turn === 180) { strip = [x, y - H, w, H]; at = [x + w - 14, y - pad]; y -= H; h += H; }
+    else if (turn === 270) { strip = [x + w, y, H, h]; at = [x + w + pad, y + h - 14]; w += H; }
+    else { strip = [x, y + h, w, H]; at = [x + 14, y + h + pad]; h += H; }
+    page.setMediaBox(x, y, w, h);
+    page.setCropBox(x, y, w, h);
+    page.drawRectangle({ x: strip[0], y: strip[1], width: strip[2], height: strip[3], color: PDFLib.rgb(1, 1, 1) });
+    page.drawText(text, { x: at[0], y: at[1], size: 11, font: font, rotate: PDFLib.degrees(turn) });
+  }
+
   async function buildMerged() {
     var PDFDocument = PDFLib.PDFDocument;
     var out = await PDFDocument.create();
@@ -222,15 +338,15 @@
     out.setProducer('Microsphere online submission');
     out.setCreator('microspherejournal.org');
     out.setAuthor('');   // double-blind: no author metadata in the review PDF
-    var parts = [], problems = [];
+    var parts = [], problems = [], font = await out.embedFont(PDFLib.StandardFonts.HelveticaBold);
     var order = slots().filter(function (s) { return s.dataset.merge === 'yes'; });
     var all = [];
-    order.forEach(function (s) { files[s.dataset.slot].forEach(function (f, i) { all.push({ slot: s, f: f, i: i, n: files[s.dataset.slot].length }); }); });
+    order.forEach(function (s) { files[s.dataset.slot].forEach(function (f) { all.push({ slot: s, f: f }); }); });
 
     for (var a = 0; a < all.length; a++) {
       var it = all[a], f = it.f, k = kind(f), start = out.getPageCount() + 1;
-      var label = it.slot.dataset.item ? it.slot.dataset.item + ' ' + (it.i + 1) : it.slot.querySelector('b').firstChild.textContent.trim();
-      busy('Building your review PDF', 'Adding ' + label.toLowerCase() + ' (' + (a + 1) + ' of ' + all.length + ')');
+      var label = it.slot.dataset.item ? itemLabel(it.slot, f) : it.slot.querySelector('b').firstChild.textContent.trim();
+      busy('Building your review PDF', 'Adding ' + label.charAt(0).toLowerCase() + label.slice(1) + ' (' + (a + 1) + ' of ' + all.length + ')');
       try {
         var buf = await f.arrayBuffer();
         if (k === 'pdf') {
@@ -249,6 +365,7 @@
         }
         var end = out.getPageCount();
         if (end < start) throw new Error('no pages');
+        if (it.slot.dataset.item) stamp(out.getPage(start - 1), label, font);
         parts.push({ label: label, name: f.name, from: start, to: end });
       } catch (e) {
         problems.push(f.name + ' (' + label + ')');
@@ -276,6 +393,12 @@
       var s = markSlot('manuscript');
       s.scrollIntoView({ behavior: 'smooth', block: 'center' });
       say('error', 'Add the manuscript first', 'The review PDF starts with the manuscript. Add it in step 3.');
+      return;
+    }
+    var wrong = checkNumbers();
+    if (wrong) {
+      say('error', 'Check the figure and table numbers', wrong.text);
+      wrong.node.scrollIntoView({ block: 'center' }); wrong.node.focus({ preventScroll: true });
       return;
     }
     b.disabled = true;
@@ -614,7 +737,7 @@
     var ol = el('ol', { 'class': 'next' });
     [['Received', 'Today. Quote ' + id + ' in any correspondence.'],
      ['Quality check', 'Technical check and assessment by an Editorial Board member.'],
-     ['Peer review', 'Double-blind review by independent experts.'],
+     ['Peer review', 'Review by independent experts.'],
      ['First decision', 'Within four to six weeks of submission.']]
       .forEach(function (r) { var li = el('li'); li.append(el('b', null, r[0]), el('span', null, r[1])); ol.append(li); });
     nx.append(ol); body.append(nx);
