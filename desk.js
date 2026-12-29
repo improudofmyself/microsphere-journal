@@ -44,7 +44,7 @@
   function run(btn, busy, fn) {
     return async function () {
       if (app.dataset.busy) return;
-      var box = btn.closest('fieldset') || app, old = box.querySelector('.msg.error'), text = btn.textContent;
+      var box = btn.closest('fieldset') || app, old = box.querySelector('.msg.error:not(.anon)'), text = btn.textContent;
       if (old) old.remove();
       app.dataset.busy = '1'; btn.disabled = true; btn.textContent = busy;
       try { await fn(); } catch (e) { box.append(note('error', 'Not done', e.message)); }
