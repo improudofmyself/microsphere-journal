@@ -87,13 +87,14 @@
       })),
       note(d.stage === 'accepted' ? 'ok' : '', d.label, d.text),
       el('p', { 'class': 'hint' }, 'Since ' + date(d.since)),
-      d.revise ? reviseForm() : null,
+      d.revise ? reviseForm(d) : null,
       el('h3', {}, 'History'),
       el('ul', { 'class': 'hist' }, ...d.history.map(function (h) { return el('li', {}, el('span', {}, date(h.at)), h.label); })),
       el('p', { 'class': 'hint' }, 'Questions? Write to ', mail(OFFICE), ' and quote ' + d.id + '.'));
   }
 
-  function reviseForm() {
+  function reviseForm(d) {
+    var found = el('div', { 'class': 'msg error anon', role: 'status', hidden: true }), okKey = '', ok = null, why = null;
     var pdf = '.pdf,application/pdf';
     var reply = el('input', { type: 'file', accept: pdf }), paper = el('input', { type: 'file', accept: pdf }), source = el('input', { type: 'file' });
     return group('Upload your revised manuscript',
@@ -104,22 +105,46 @@
         if (!reply.files[0] || !paper.files[0]) throw new Error('Add the response to the reviewers and the revised manuscript, both as PDFs.');
         var all = [reply.files[0], paper.files[0]].concat(source.files[0] || []);
         if (all.reduce(function (n, f) { return n + f.size; }, 0) > MAX_TOTAL) throw new Error('The files are larger than 30 MB in total.');
-        var files = [{ slot: 'review', name: 'revised-manuscript.pdf', type: 'application/pdf', data: await b64(await join([reply.files[0], paper.files[0]])) }];
+        var parts = [], joined = await join([reply.files[0], paper.files[0]], parts), remark = await names(joined, parts);
+        var files = [{ slot: 'review', name: 'revised-manuscript.pdf', type: 'application/pdf', data: await b64(joined) }];
         if (source.files[0]) files.push({ slot: 'source', name: source.files[0].name, type: source.files[0].type, data: await b64(source.files[0]) });
-        statusPage(await call('revise', { files: files }));
+        statusPage(await call('revise', { files: files, anonymity: remark }));
         app.prepend(note('ok', 'Revised manuscript received', 'Thank you. The editor has been told.'));
         window.scrollTo(0, 0);
-      }));
+      }), found);
+
+    // Stops the first time author details are found; the author replaces the file or explains.
+    async function names(bytes, parts) {
+      var pages, hits;
+      if (!d.authors) return '';
+      try { pages = await Anon.read(bytes); } catch (e) { return 'The automatic check for author names could not run.'; }
+      if (Anon.unreadable(pages)) return 'The PDF has too little text to be checked for author names.';
+      hits = Anon.find(pages, parts, d.authors);
+      found.hidden = !hits.length;
+      if (!hits.length) return '';
+      if (okKey !== JSON.stringify(hits)) {
+        okKey = JSON.stringify(hits);
+        ok = el('input', { type: 'checkbox' }); why = el('input', { maxlength: 300, placeholder: 'For example: this is a cited author with the same name' });
+        found.textContent = '';
+        found.append(el('b', {}, 'Author details found'), para('Reviewers must not see who the authors are. Remove these details, choose the corrected file above and send again. Page numbers count from the first page of the response.'),
+          el('ul', {}, ...hits.map(function (h) { return el('li', {}, el('b', {}, h.what), ' on page' + (h.pages.length > 1 ? 's ' : ' ') + h.pages.join(', '), el('small', {}, '\u201c\u2026' + h.around + '\u2026\u201d')); })),
+          el('label', { 'class': 'tick' }, ok, 'This does not reveal the authors, so I want to keep it.'), field('Reason', why, 'the editor sees this'));
+      }
+      if (!ok.checked || why.value.trim().length < 5) throw new Error('Author details were found in your files. Remove them, or tick the box above and give a reason.');
+      return 'Possible author details in the revised PDF: ' + hits.map(function (h) { return h.what + ' (page ' + h.pages.join(', ') + ')'; }).join('; ') + '. The author says: ' + why.value.trim();
+    }
   }
   // A new document, so that the author's name in the PDF's properties is left behind.
-  async function join(list) {
+  async function join(list, parts) {
     var out = await PDFLib.PDFDocument.create();
     out.setTitle('Revised manuscript'); out.setAuthor('');
     for (var i = 0; i < list.length; i++) {
+      var from = out.getPageCount() + 1;
       try {
         var src = await PDFLib.PDFDocument.load(await list[i].arrayBuffer(), { ignoreEncryption: true, updateMetadata: false });
         (await out.copyPages(src, src.getPageIndices())).forEach(function (p) { out.addPage(p); });
       } catch (e) { throw new Error(list[i].name + ' could not be read. Save it again as an ordinary PDF without a password.'); }
+      parts.push({ from: from, to: out.getPageCount() });
     }
     return out.save();
   }
@@ -168,6 +193,7 @@
     var open = ['editor', 'review', 'deciding', 'revised'].indexOf(d.stage) >= 0;
     var stage = d.history[d.history.length - 1].label;
     show(note('ok', 'You are handling this manuscript', 'Stage: ' + stage + ', since ' + date(d.since) + '. Keep your invitation email: its link always brings you back here.'),
+      d.anonymity ? note('error', 'Check that the review PDF hides the authors', d.anonymity) : null,
       office, facts(d, true), filesBox(d), reviewersBox(d, open), decisionBox(d), stepDownBox(d));
   }
 
