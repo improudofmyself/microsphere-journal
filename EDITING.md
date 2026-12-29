@@ -36,6 +36,7 @@ If something breaks, open the file's **History**, pick the last good version, an
 | Guide for authors | `authors.html` |
 | Guide for reviewers, including review deadlines and the AI policy | `reviewers.html` |
 | Submit a manuscript page and form | `submit.html`, with `submit.js` (form logic) and `submit.css` |
+| Check for author names in the PDF an author uploads | `anon.js`, which uses `vendor/pdfjs.min.js` |
 | Status page for authors, and the private pages for editors and reviewers | `status.html`, `editor.html` and `review.html`, with `desk.js` (logic) and `submit.css` |
 | Where online submissions are sent | `ENDPOINT` at the top of `submit.js` and of `desk.js`, and `tools/submission-backend.gs` |
 | Journal contact email | the footer of every page, and the Contact section of `about.html` |
