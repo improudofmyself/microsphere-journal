@@ -30,7 +30,7 @@
  <div class="prose">
   <h2>How online submission works</h2>
   <p>Fill in the details below and upload your files as PDFs. Your browser combines the manuscript, figures, tables and supplementary material into one review PDF, in the order you choose. Check the combined PDF page by page, then submit. Nothing is sent until you press <b>Submit manuscript</b>.</p>
-  <p>The title page and cover letter are kept as separate files and are not merged, because the review PDF goes to reviewers under double-blind review. Make sure no author names or affiliations appear in the manuscript, figures or tables.</p>
+  <p>You do not need a title page: the author details you enter below go to the editorial office only. The cover letter is kept as a separate file and is not merged, because the review PDF goes to reviewers under double-blind review. Make sure no author names or affiliations appear in the manuscript, figures or tables.</p>
 
   <form id="sub" class="sub" novalidate>
    <fieldset>
@@ -61,7 +61,6 @@
    <fieldset>
     <legend>3. Files</legend>
     <p class="hint">PDF files, plus PNG or JPG images for figures. Export Word or LaTeX documents to PDF first. Up to 30 MB in total.</p>
-    <div class="slot" data-slot="titlepage" data-merge="no" data-req="1" data-accept="pdf"><b>Title page</b><span>Required. Kept separate, not merged.</span></div>
     <div class="slot" data-slot="cover" data-merge="no" data-req="1" data-accept="pdf"><b>Cover letter</b><span>Required. Kept separate, not merged.</span></div>
     <div class="slot" data-slot="manuscript" data-merge="yes" data-req="1" data-accept="pdf"><b>Manuscript</b><span>Required. Anonymised PDF. First in the review PDF.</span></div>
     <div class="slot" data-slot="figures" data-item="Figure" data-merge="yes" data-multi="1" data-accept="pdf img"><b>Figures</b><span>One file per figure, PDF, PNG or JPG. Write each figure’s number as it appears in the manuscript, and use the arrows to set the order.</span></div>
@@ -84,7 +83,7 @@
 
    <fieldset>
     <legend>5. Declarations and submission</legend>
-    <label class="tick"><input type="checkbox" name="d1" required> The manuscript follows the <a href="authors.html">guide for authors</a>, and author names and affiliations appear only on the title page.</label>
+    <label class="tick"><input type="checkbox" name="d1" required> The manuscript follows the <a href="authors.html">guide for authors</a>, and author names and affiliations do not appear in the manuscript, figures or tables.</label>
     <label class="tick"><input type="checkbox" name="d2" required> All authors have read and approved the submitted version.</label>
     <label class="tick"><input type="checkbox" name="d3" required> The work has not been published previously and is not under consideration elsewhere.</label>
     <label class="tick"><input type="checkbox" name="d4" required> Statements on funding, competing interests and data availability are included in the manuscript.</label>
@@ -117,7 +116,7 @@
 <div class="wrap legal">Microsphere · E-ISSN 2583-5327 · © 2026 INSCR and Phixgen Pvt Ltd. Content published under CC BY 4.0 unless stated otherwise.</div>
 </footer>
 <script src="vendor/pdf-lib.min.js"></script>
-<script src="submit.js?v=2"></script>
+<script src="submit.js?v=3"></script>
 
 </body>
 </html>
