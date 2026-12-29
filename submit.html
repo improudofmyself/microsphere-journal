@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="submit.css?v=3">
+<link rel="stylesheet" href="submit.css?v=4">
 </head>
 <body>
 <header><div class="wrap">
@@ -73,13 +73,14 @@
 
    <fieldset>
     <legend>4. Check the combined PDF</legend>
-    <p class="hint">Build the review PDF and look through every page. Each figure and table has its number printed above it. If anything is out of order, misnumbered or missing, change the files above and build it again.</p>
+    <p class="hint">Build the review PDF and look through every page. Each figure and table has its number printed above it. If anything is out of order, misnumbered or missing, change the files above and build it again. The PDF is also checked for the names, emails and affiliations you entered in step 1. That check happens on your own computer.</p>
     <button type="button" class="btn" id="build">Build combined PDF</button>
     <div id="preview" class="preview" hidden>
      <div class="pvbar"><span id="pvinfo"></span><a id="pvopen" target="_blank" rel="noopener">Open in a new tab</a><a id="pvdl" download>Download</a></div>
      <ol id="pvparts" class="pvparts"></ol>
      <iframe id="pvframe" title="Combined review PDF"></iframe>
     </div>
+    <div id="anon" class="msg error anon" role="status" hidden></div>
    </fieldset>
 
    <fieldset>
@@ -118,7 +119,8 @@
 <div class="wrap legal">Microsphere · E-ISSN 2583-5327 · © 2026 INSCR and Phixgen Pvt Ltd. Content published under CC BY 4.0 unless stated otherwise.</div>
 </footer>
 <script src="vendor/pdf-lib.min.js"></script>
-<script src="submit.js?v=4"></script>
+<script src="anon.js"></script>
+<script src="submit.js?v=5"></script>
 
 </body>
 </html>

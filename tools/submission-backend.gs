@@ -119,7 +119,7 @@ function doGet() {
   var on = false;
   try { on = config_().invites; } catch (ignore) {}
   return json({ ok: true, service: JOURNAL + ' submissions', sender: zohoConnected() ? 'journal' : 'google',
-    version: 2, invitations: on ? 'on' : 'off' });
+    version: 3, invitations: on ? 'on' : 'off' });
 }
 
 function doPost(e) {
@@ -176,7 +176,10 @@ function doPost(e) {
     // Tracking must never stop a submission: a paper missed here is picked up by the next timed run.
     var statusUrl = '', inviting = false;
     try {
-      withLock_(function () { if (!getRec_(id)) putRec_(id, newRec_(id)); inviting = config_().invites; });
+      withLock_(function () { var rec = getRec_(id) || newRec_(id);
+        rec.anonymity = String(body.anonymity || '').slice(0, 2000);
+        putRec_(id, rec);
+        inviting = config_().invites; });
       statusUrl = authorLink_(id);
       refreshTracking_();
     } catch (err) { console.error(err); }
@@ -196,6 +199,7 @@ function doPost(e) {
         (f.reviewers ? '\n\nSuggested reviewers:\n' + f.reviewers : '') +
         '\n\nReview PDF (' + (body.pages || '?') + ' pages), as checked by the author:\n' + parts +
         '\n\nEditors: ' + (inviting ? 'invitations go out automatically within a few minutes.' : 'automatic invitations are off, so nobody has been invited.') +
+        (body.anonymity ? '\n\nAnonymity check: ' + String(body.anonymity).slice(0, 2000) : '') +
         '\n\nFiles: ' + folder.getUrl() + '\n' +
         saved.map(function (s) { return '- ' + SLOTS[s.slot] + ': ' + s.file.getName(); }).join('\n')
     });
@@ -219,6 +223,14 @@ function doPost(e) {
   } catch (err) {
     try { lock.releaseLock(); } catch (ignore) {}
     console.error(err);
+    try {     // at most one email an hour
+      var cache = CacheService.getScriptCache();
+      if (!cache.get('FAILED')) {
+        cache.put('FAILED', '1', 3600);
+        tellOwner_('A submission could not be saved', 'An author tried to submit a manuscript and it could not be saved. They were asked to try again.\n\n' +
+          'Error: ' + err.message + '\n\nIf the Google storage is full, free some space at https://one.google.com/storage. Otherwise, show this email to Claude.');
+      }
+    } catch (ignore) {}
     return json({ ok: false, error: 'The submission could not be saved. Please try again.' });
   }
 }
@@ -428,6 +440,8 @@ var SYSTEM_TAB = '_system (do not edit)';
 var TEST_ID = 'MS-TEST';
 var DAYS_TO_ANSWER = 5;      // then one reminder; the same number as on reviewers.html
 var DAYS_TO_REVIEW = [14, 10];   // first round, later rounds
+var DAYS_IDLE = 7;           // then the handling editor is reminded, up to three times for each stage
+var DAYS_TO_REVISE = 30;     // then the author is reminded once
 var INVITES_PER_RUN = 8;     // Zoho allows 30 API calls a minute and does not support bursts
 
 // author: what the authors see. letter: the editor must write a message, which is emailed to the author.
@@ -632,6 +646,14 @@ function conflicted_(p, e) {
   return isAuthor_(p, e) || e.places.some(function (x) { return where.indexOf(' ' + x + ' ') >= 0; });
 }
 
+// The authors' own page checks a revised manuscript for these before it is sent.
+function authorsForCheck_(p) {
+  return [{ name: p.name, email: p.email, affiliation: p.affiliation }].concat(p.authors.split('\n').map(function (line) {
+    var m = /^\s*\d+\.\s*(.*?)(?: \(corresponding author\))?, ([^\s,;:<>()]+@[^\s,;:<>()]+): (.*)$/.exec(line);
+    return m ? { name: m[1], email: m[2], affiliation: m[3] } : null;
+  }).filter(Boolean));
+}
+
 // If someone who reads the office mailbox is an author, the office must not learn who handles the paper.
 // Its notices then go to the Editor-in-Chief, or else a managing editor, who is not an author.
 function contact_(p) {
@@ -657,8 +679,10 @@ function authorLink_(id) { return SITE + 'status.html#' + id + '.' + token_(id, 
 
 // Runs every five minutes. Does nothing until step2_startInvitingEditors has been run.
 function sendDueInvitations() {
+  try { weeklyStorageCheck_(); } catch (err) { console.error(err); }
   if (!config_().invites) return;
   sendReminders_();
+  chaseStalled_();
   var left = INVITES_PER_RUN, recs = allRecs_();
   logRefs_().forEach(function (id) {
     if (recs[id] && recs[id].stage !== 'submitted') return;
@@ -705,6 +729,32 @@ function sendDueInvitations() {
   refreshTracking_();
 }
 
+// Run this by hand to see how full the Google storage is.
+function checkStorage() {
+  var used = DriveApp.getStorageUsed(), limit = DriveApp.getStorageLimit(), gb = function (n) { return (n / 1073741824).toFixed(1) + ' GB'; };
+  if (!(limit > 0)) { Logger.log('This account has no storage limit.'); return { percent: 0, text: '' }; }
+  var percent = Math.floor(100 * used / limit), text = percent + '% full (' + gb(used) + ' of ' + gb(limit) + ')';
+  Logger.log('Google storage is ' + text + '. Compare with https://one.google.com/storage');
+  return { percent: percent, text: text };
+}
+
+// Emails once at 80% and once at 95%. If space is freed and it fills up again, it emails again.
+function weeklyStorageCheck_() {
+  var c = config_();
+  if (c.storageAt && !olderThan_(c.storageAt, 7)) return;
+  var s = checkStorage(), level = s.percent >= 95 ? 95 : s.percent >= 80 ? 80 : 0, before = c.storageLevel || 0;
+  // Gmail stops receiving when the storage is full, so the journal's own mailbox gets the warning too.
+  if (level > before) tellOwner_('Google storage is ' + s.percent + '% full', 'The Google storage that holds the submissions is ' + s.text + '.\n\n' +
+    'If it fills up, new submissions can fail to save. Please free some space or buy more at https://one.google.com/storage\n\n' +
+    'Do not delete anything from the "' + JOURNAL + ' submissions" folders.');
+  withLock_(function () { c = config_(); c.storageAt = new Date().toISOString(); c.storageLevel = level; putRec_('config', c); });
+}
+
+function tellOwner_(subject, text) {
+  var me = Session.getEffectiveUser().getEmail(), office = officeEmail_();
+  MailApp.sendEmail({ to: me === office ? me : me + ',' + office, name: SENDER_NAME, subject: '[' + JOURNAL + '] ' + subject, body: text });
+}
+
 function olderThan_(iso, days) { return !!iso && Date.now() - new Date(iso).getTime() > days * 86400000; }
 
 // One reminder each: to editors and reviewers who have not answered, and to reviewers whose report is late.
@@ -731,6 +781,59 @@ function sendReminders_() {
       try { sendToAuthor(m); } catch (err) { console.error(err); }
       Utilities.sleep(3000);
     });
+  });
+}
+
+// So that no paper waits unnoticed: tells the handling editor when it is their turn or a reviewer has gone
+// quiet, the author when a revision is still open, and the office when no editor has answered.
+function chaseStalled_() {
+  var recs = allRecs_(), left = 5;
+  logRefs_().forEach(function (id) {
+    if (!left || !recs[id] || ['accepted', 'rejected', 'withdrawn'].indexOf(recs[id].stage) >= 0) return;
+    var p = paper_(id), rec, news = [], office = false, author = false;
+    withLock_(function () {
+      rec = getRec_(id);
+      var now = rec.reviewers.filter(function (r) { return r.round === rec.round; }), chase = rec.chase || {};
+      if (chase.since !== rec.since) chase = { since: rec.since, count: 0, at: rec.since };
+      if (rec.stage === 'submitted') {
+        office = !chase.count && rec.invited.some(function (i) { return i.sent; }) && olderThan_(rec.since, 2 * DAYS_TO_ANSWER) &&
+          rec.invited.every(function (i) { return i.response || olderThan_(i.sent, 2 * DAYS_TO_ANSWER); });
+        if (office) chase.count = 1;
+      } else if (rec.stage === 'revision') {
+        author = !chase.count && olderThan_(rec.since, DAYS_TO_REVISE);
+        if (author) chase.count = 1;
+      } else {
+        now.forEach(function (r) {
+          if (r.told || r.reported || r.response === 'declined') return;
+          if (!r.response && olderThan_(r.sent, 2 * DAYS_TO_ANSWER)) { r.told = true; news.push(r.name + ' has not answered the invitation to review. You may want to invite someone else.'); }
+          if (r.response === 'accepted' && olderThan_(r.due, DAYS_IDLE)) { r.told = true; news.push('The review by ' + r.name + ' is more than a week late. You may want to invite someone else, or decide with the reviews you have.'); }
+        });
+        // It is the editor's turn when no reviewer is still expected to answer or report.
+        var waiting = now.some(function (r) { return r.response !== 'declined' && !r.reported && !r.told; });
+        if (!waiting && !news.length && chase.count < 3 && olderThan_(chase.at, DAYS_IDLE)) {
+          chase.count++;
+          chase.at = new Date().toISOString();
+          news.push(rec.stage === 'deciding' ? 'The reviews are in and the authors are waiting for your decision.'
+            : 'The paper is waiting for you. Please invite reviewers or send a decision. If you can no longer handle it, you can step down on the same page.');
+        }
+      }
+      if (office || author || news.length) { rec.chase = chase; putRec_(id, rec); }
+    });
+    if (!office && !author && !news.length) return;
+    left--;
+    try {
+      if (news.length) tellHandler_(id, rec, p, news.join('\n\n'));
+      if (author) sendToAuthor(letter_({ to: p.email, replyTo: officeEmail_(), subject: JOURNAL + ': your revised manuscript ' + id,
+        paras: ['Dear ' + p.name + ',', 'We have not yet received the revised version of your manuscript. Please upload it on the status page when it is ready, or reply to this email if you need more time or wish to withdraw it.', 'Reference: ' + id + '\nTitle: ' + p.title],
+        button: ['Upload the revision', authorLink_(id)] }));
+      if (office) {
+        var con = contact_(p);
+        if (con.email) sendToAuthor({ to: con.email, replyTo: con.email, name: SENDER_NAME, subject: '[' + JOURNAL + '] No editor has accepted ' + id,
+          body: 'No editor has accepted ' + id + ' in ' + 2 * DAYS_TO_ANSWER + ' days, although they were reminded.\n\nTitle: ' + p.title +
+            '\n\nPlease ask an editor directly. They can still accept with the link in their invitation.' });
+      }
+    } catch (err) { console.error(err); }
+    Utilities.sleep(3000);
   });
 }
 
@@ -801,7 +904,8 @@ function pageAction_(b) {
     if (b.action === 'status') {
       if (!p || !same_(b.token, token_(id, 'authors'))) return { ok: false, code: 'link', error: 'This link is not valid.' };
       return { ok: true, id: id, title: p.title, stage: rec.stage, label: STAGES[rec.stage].label, text: STAGES[rec.stage].author,
-        since: rec.since, history: authorHistory_(rec), revise: rec.stage === 'revision' };
+        since: rec.since, history: authorHistory_(rec), revise: rec.stage === 'revision',
+        authors: rec.stage === 'revision' ? authorsForCheck_(p) : undefined };
     }
     var inv = p && rec.invited.filter(function (i) { return same_(b.token, token_(id, 'editor|' + i.key)); })[0];
     if (!inv) return { ok: false, code: 'link', error: 'This link is not valid.' };
@@ -880,6 +984,7 @@ function editorView_(id, rec, p, inv) {
     });
     out.history = rec.history.map(function (h) { return { label: STAGES[h.stage].label, at: h.at }; });
     out.round = rec.round;
+    out.anonymity = rec.anonymity || '';
     out.reviewCount = reviewCount_(rec);
     out.reviews = rec.reviewers.map(function (r) {
       var rep = r.reported ? getRec_('report|' + id + '|' + r.key) : null;
@@ -956,7 +1061,13 @@ function setStage_(id, p, key, b) {
   });
   if (view.few) return { ok: false, error: 'A manuscript needs reviews from at least two reviewers before it can be accepted.' };
   if (view.stale) return { ok: false, error: 'The stage has changed since this page was opened. Reload the page and try again.' };
-  if (!view.rec.demo) afterwards_(function () {});
+  if (!view.rec.demo) afterwards_(function () {
+    if (view.rec.handler !== key || view.rec.stage !== 'accepted') return;
+    var con = contact_(p);
+    if (con.email) sendToAuthor({ to: con.email, replyTo: con.email, name: SENDER_NAME, subject: '[' + JOURNAL + '] ' + id + ' is accepted and ready to publish',
+      body: id + ' has been accepted.\n\nTitle: ' + p.title + '\nCorresponding author: ' + p.name + ' <' + p.email + '>' +
+        '\n\nFiles: ' + p.folder + '\n\nThe article still has to be prepared and added to the website.' });
+  });
   return editorView_(id, view.rec, p, view.inv);
 }
 
@@ -1167,6 +1278,7 @@ function revise_(id, rec, p, b) {
       DriveApp.getFolderById(where[0]).createFile(f.blob);
     });
     x.round++;
+    x.anonymity = String(b.anonymity || '').slice(0, 2000);
     move_(x, 'revised');
     putRec_(id, x);
     return x;
