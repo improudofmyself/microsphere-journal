@@ -33,6 +33,7 @@ If something breaks, open the file's **History**, pick the last good version, an
 | About the journal, APC waiver, indexing and statistics | `about.html` |
 | Editorial board | `board.html` |
 | Guide for authors | `authors.html` |
+| Guide for reviewers, including review deadlines and the AI policy | `reviewers.html` |
 | Submit a manuscript page and form | `submit.html`, with `submit.js` (form logic) and `submit.css` |
 | Where online submissions are sent | `ENDPOINT` at the top of `submit.js`, and `tools/submission-backend.gs` |
 | Journal contact email | the footer of every page, and the Contact section of `about.html` |
