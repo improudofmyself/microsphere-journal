@@ -17,6 +17,7 @@
 var EDITORIAL_EMAIL = 'editor@microspherejournal.org'; // Receives new submissions. Empty: the script owner's address.
 var JOURNAL = 'Microsphere';
 var MAX_BYTES = 32 * 1024 * 1024;    // all decoded files together
+var MAX_AUTHOR_EMAILS = 60;          // most co-authors emailed for one submission
 var SLOTS = { review: 'Review PDF (merged)', titlepage: 'Title page', cover: 'Cover letter', source: 'Editable source' };
 
 function setup() {
@@ -94,6 +95,8 @@ function doPost(e) {
     ].map(safeCell));
 
     var office = EDITORIAL_EMAIL || Session.getEffectiveUser().getEmail();
+    var sent = notifyCoauthors(body.authors, f, id, office);
+
     MailApp.sendEmail({
       to: office,
       replyTo: f.email,
@@ -101,6 +104,7 @@ function doPost(e) {
       body: 'Reference: ' + id + '\nTitle: ' + f.title + '\nType: ' + f.type +
         '\nCorresponding author: ' + f.name + ' <' + f.email + '>, ' + f.affiliation +
         (f.orcid ? '\nORCID: ' + f.orcid : '') + '\n\nAuthors:\n' + f.authors +
+        (sent.missed.length ? '\n\nCo-authors who could not be emailed:\n' + sent.missed.join('\n') : '') +
         '\n\nKeywords: ' + f.keywords + '\n\nAbstract:\n' + f.abstract +
         (f.reviewers ? '\n\nSuggested reviewers:\n' + f.reviewers : '') +
         '\n\nReview PDF (' + (body.pages || '?') + ' pages), as checked by the author:\n' + parts +
@@ -122,12 +126,50 @@ function doPost(e) {
       attachments: [saved.filter(function (s) { return s.slot === 'review'; })[0].file.getBlob()]
     });
 
-    return json({ ok: true, id: id });
+    return json({ ok: true, id: id, notified: sent.count });
   } catch (err) {
     try { lock.releaseLock(); } catch (ignore) {}
     console.error(err);
     return json({ ok: false, error: 'The submission could not be saved. Please try again.' });
   }
+}
+
+// Email every co-author that the manuscript was submitted. The corresponding author gets their own
+// message. A failed email never stops the submission: it is listed in the editorial office's email.
+function notifyCoauthors(authors, f, id, office) {
+  var done = {}, count = 0, missed = [];
+  done[String(f.email).trim().toLowerCase()] = true;
+  var quota = MailApp.getRemainingDailyQuota() - 2;   // keep two for the office and the corresponding author
+  (Array.isArray(authors) ? authors : []).forEach(function (a) {
+    if (!a || a.corresponding) return;
+    var to = String(a.email || '').trim(), key = to.toLowerCase();
+    var name = String(a.name || '').trim().slice(0, 120);
+    if (done[key]) return;
+    done[key] = true;
+    try {
+      if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) throw new Error('invalid address');
+      if (count >= MAX_AUTHOR_EMAILS || count >= quota) throw new Error('email limit reached');
+      MailApp.sendEmail({
+        to: to,
+        replyTo: office,
+        name: JOURNAL + ' editorial office',
+        subject: JOURNAL + ': manuscript submitted with you as an author (' + id + ')',
+        body: 'Dear ' + (name || 'author') + ',\n\n' +
+          'A manuscript that lists you as an author has been submitted to ' + JOURNAL + '.\n\n' +
+          'Reference: ' + id + '\nTitle: ' + f.title + '\nArticle type: ' + f.type +
+          '\nCorresponding author: ' + f.name + '\n\n' +
+          'You do not need to do anything. The editorial office will write to the corresponding author about the ' +
+          'next steps. If you are not an author of this work or did not agree to its submission, please reply to ' +
+          'this email and quote ' + id + '.\n\n' +
+          JOURNAL + ' editorial office'
+      });
+      count++;
+    } catch (err) {
+      console.error(err);
+      missed.push('- ' + name + ' <' + to + '>: ' + err.message);
+    }
+  });
+  return { count: count, missed: missed };
 }
 
 function cleanName(n) {

@@ -11,12 +11,22 @@
 .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
 .count{font-weight:400;font-size:13px;color:var(--soft)}
 .count.over{color:var(--accInk);font-weight:600}
+.sub h3{font-size:18px}
+.sub h3:not(:first-of-type){margin-top:10px}
+.authors{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.authors li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0;background:var(--panel);border-radius:6px;padding:10px 12px}
+.authors .acts{margin-left:auto;gap:8px;flex-wrap:nowrap}
+.authors .who,.authors p{flex:1 0 100%;margin:0}
+.authors .who{display:grid;gap:10px}
+.authors p span{overflow-wrap:anywhere}
+.authors small{display:block;color:var(--soft);font-size:14px}
 .hint{margin:0;color:var(--soft);font-size:15px}
 .slot{border:1px dashed var(--line);border-radius:8px;padding:12px 14px;display:grid;gap:4px}
 .slot>b{font-weight:600}.slot>span{color:var(--soft);font-size:14px}
 .slot.drag{border-color:var(--acc);background:var(--panel)}
 .slot.bad{border-color:var(--acc);border-style:solid}
-.slot .pick{justify-self:start;margin-top:6px;font:inherit;font-size:15px;font-weight:600;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 14px;min-height:40px;cursor:pointer}
+.slot .pick{margin-top:6px}
+.sub .pick{justify-self:start;font:inherit;font-size:15px;font-weight:600;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 14px;min-height:40px;cursor:pointer}
 .slot ul{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:4px}
 .slot li{display:flex;align-items:center;gap:8px;font-size:15px;background:var(--panel);border-radius:6px;padding:6px 8px 6px 12px}
 .slot li .fn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -25,8 +35,8 @@
 .sub .slot li .num select{width:auto}
 @media (max-width:560px){.slot li:has(.num){flex-wrap:wrap}.slot li:has(.num) .num{flex:1 0 100%}}
 .slot li .sz{color:var(--soft);font-size:13px;flex:none}
-.slot li button{flex:none;font:inherit;font-size:14px;line-height:1;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:5px;width:32px;height:32px;cursor:pointer}
-.slot li button:disabled{opacity:.35;cursor:default}
+.slot li button,.authors button{flex:none;font:inherit;font-size:14px;line-height:1;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:5px;width:32px;height:32px;cursor:pointer}
+.slot li button:disabled,.authors button:disabled{opacity:.35;cursor:default}
 .slot .err{color:var(--accInk);font-size:14px;font-weight:600}
 .total{margin:0;font-size:14px;color:var(--soft)}
 .total.over{color:var(--accInk);font-weight:600}

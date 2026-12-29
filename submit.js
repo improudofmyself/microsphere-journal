@@ -43,6 +43,90 @@
   }
   function slots() { return Array.prototype.slice.call(form.querySelectorAll('.slot')); }
 
+  /* ---------- authors ---------- */
+  // The corresponding author is always in the list and is filled in from the fields above it.
+  var authors = [{ corresponding: true }];
+
+  function authorName(a) { return (a.corresponding ? form.elements.name.value : a.name).trim(); }
+  function authorAffil(a) { return (a.corresponding ? form.elements.affiliation.value : a.affiliation).trim(); }
+  function authorEmail(a) { return (a.corresponding ? form.elements.email.value : a.email).trim(); }
+  function authorList() {
+    return authors.map(function (a) {
+      return { name: authorName(a), email: authorEmail(a), affiliation: authorAffil(a), corresponding: !!a.corresponding };
+    });
+  }
+  function authorText() {
+    return authors.map(function (a, i) {
+      return (i + 1) + '. ' + authorName(a) + (a.corresponding ? ' (corresponding author)' : '') + ', ' + authorEmail(a) + ': ' + authorAffil(a);
+    }).join('\n');
+  }
+
+  function renderAuthors() {
+    var list = $('authors');
+    list.textContent = '';
+    authors.forEach(function (a, i) {
+      var li = el('li'), who = 'author ' + (i + 1), acts = el('span', { 'class': 'acts' });
+      li.append(el('b', null, 'Author ' + (i + 1)), acts);
+      acts.append(btn('↑', 'Move ' + who + ' up', i === 0, function () { swap(authors, i, i - 1); }),
+                  btn('↓', 'Move ' + who + ' down', i === authors.length - 1, function () { swap(authors, i, i + 1); }));
+      if (a.corresponding) {
+        li.append(el('p', { id: 'corr' }));
+      } else {
+        acts.append(btn('×', 'Remove ' + who, false, function () { authors.splice(i, 1); }));
+        var row = el('div', { 'class': 'who' }), pair = el('div', { 'class': 'row2' });
+        pair.append(field('Full name', 'name', {}), field('Email', 'email', { type: 'email', pattern: '[^\\s@]+@[^\\s@]+\\.[^\\s@]+' }));
+        row.append(pair, field('Affiliation', 'affiliation', { list: 'affils' }));
+        li.append(row);
+      }
+      list.append(li);
+
+      function field(text, key, attrs) {
+        var lab = el('label', null, text), inp = el('input', attrs);
+        inp.required = true;
+        inp.autocomplete = 'off';
+        inp.dataset.missing = key + ' of ' + who;
+        inp.value = a[key];
+        inp.addEventListener('input', function () { a[key] = inp.value; });
+        inp.addEventListener('change', suggestAffils);
+        lab.append(inp);
+        return lab;
+      }
+    });
+    showCorresponding();
+    suggestAffils();
+    function btn(t, label, dis, fn) {
+      var b = el('button', { type: 'button', 'aria-label': label, title: label }, t);
+      b.disabled = dis;
+      b.addEventListener('click', function () { fn(); renderAuthors(); });
+      return b;
+    }
+  }
+  function showCorresponding() {
+    var a = authors.filter(function (x) { return x.corresponding; })[0], p = $('corr');
+    p.textContent = '';
+    p.append(el('span', null, [authorName(a), authorEmail(a), authorAffil(a)].filter(Boolean).join(', ') || 'Filled in from the details above'),
+             el('small', null, 'Corresponding author'));
+  }
+  // Offer affiliations already typed, since co-authors often share one.
+  function suggestAffils() {
+    var seen = {}, dl = $('affils');
+    dl.textContent = '';
+    authors.forEach(function (a) {
+      var v = authorAffil(a);
+      if (v && !seen['_' + v]) { seen['_' + v] = true; dl.append(el('option', { value: v })); }
+    });
+  }
+  ['name', 'email', 'affiliation'].forEach(function (k) {
+    form.elements[k].addEventListener('input', showCorresponding);
+    form.elements[k].addEventListener('change', function () { showCorresponding(); suggestAffils(); });
+  });
+  $('addauthor').addEventListener('click', function () {
+    authors.push({ name: '', email: '', affiliation: '' });
+    renderAuthors();
+    $('authors').lastChild.querySelector('input').focus();
+  });
+  renderAuthors();
+
   /* ---------- file slots ---------- */
   slots().forEach(function (slot) {
     var name = slot.dataset.slot, acc = ACCEPT[slot.dataset.accept], multi = !!slot.dataset.multi;
@@ -359,7 +443,7 @@
       if (f.id === 'checked') return;
       var ok = f.type === 'checkbox' ? f.checked : f.value.trim() !== '' && f.checkValidity();
       f.classList.toggle('bad', !ok);
-      if (!ok) { first = first || f; if (f.type !== 'checkbox') missing.push(f.closest('label').firstChild.textContent.trim()); }
+      if (!ok) { first = first || f; if (f.type !== 'checkbox') missing.push(f.dataset.missing || f.closest('label').firstChild.textContent.trim()); }
     });
     if (form.querySelectorAll('.tick input[required]:not(#checked):not(:checked)').length) missing.push('all four declarations');
     slots().forEach(function (s) {
@@ -408,8 +492,9 @@
     say('', '');
     try {
       var fields = {};
-      ['name', 'email', 'affiliation', 'orcid', 'title', 'type', 'authors', 'abstract', 'keywords', 'reviewers']
+      ['name', 'email', 'affiliation', 'orcid', 'title', 'type', 'abstract', 'keywords', 'reviewers']
         .forEach(function (k) { fields[k] = form.elements[k].value.trim(); });
+      fields.authors = authorText();
       var out = [{ slot: 'review', name: safeName(fields.title) + '-review.pdf', type: 'application/pdf', data: await b64(merged.bytes) }];
       var keep = slots().filter(function (s) { return s.dataset.merge === 'no'; });
       for (var i = 0; i < keep.length; i++) {
@@ -420,6 +505,7 @@
       }
       var payload = {
         fields: fields,
+        authors: authorList(),
         parts: merged.parts.map(function (p) { return { label: p.label, name: p.name, from: p.from, to: p.to }; }),
         pages: merged.pages,
         files: out
@@ -428,7 +514,8 @@
       var data = await res.json();
       if (!data.ok) throw new Error(data.error || 'The server did not accept the submission.');
       say('ok', 'Manuscript received: ' + data.id,
-        'Thank you. A confirmation has been emailed to ' + fields.email + '. Please quote ' + data.id + ' in any correspondence with the editorial office.');
+        'Thank you. A confirmation has been emailed to ' + fields.email +
+        (data.notified ? ' and to ' + data.notified + ' co-author' + (data.notified === 1 ? '' : 's') : '') + '. Please quote ' + data.id + ' in any correspondence with the editorial office.');
       Array.prototype.forEach.call(form.querySelectorAll('input,select,textarea,button'), function (f) { f.disabled = true; });
       sendBtn.textContent = 'Submitted';
     } catch (err) {

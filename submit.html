@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="submit.css">
+<link rel="stylesheet" href="submit.css?v=2">
 </head>
 <body>
 <header><div class="wrap">
@@ -34,20 +34,25 @@
 
   <form id="sub" class="sub" novalidate>
    <fieldset>
-    <legend>1. Corresponding author</legend>
+    <legend>1. Authors</legend>
+    <h3>Corresponding author</h3>
     <div class="row2">
      <label>Full name<input name="name" required autocomplete="name"></label>
      <label>Email<input name="email" type="email" required autocomplete="email"></label>
     </div>
     <label>Affiliation<input name="affiliation" required autocomplete="organization"></label>
     <label>ORCID iD <small>optional</small><input name="orcid" placeholder="0000-0002-1825-0097" pattern="\d{4}-\d{4}-\d{4}-\d{3}[\dX]"></label>
+    <h3 id="aulabel">All authors, in the order they should appear</h3>
+    <p class="hint">Add each co-author with their email and affiliation, and use the arrows to set the order. If an author has more than one affiliation, separate them with semicolons. Every author is emailed when the manuscript is submitted. This list goes to the editorial office only and is not added to the review PDF.</p>
+    <ol id="authors" class="authors" aria-labelledby="aulabel"></ol>
+    <button type="button" class="pick" id="addauthor">Add another author</button>
+    <datalist id="affils"></datalist>
    </fieldset>
 
    <fieldset>
     <legend>2. Manuscript details</legend>
     <label>Manuscript title<input name="title" required></label>
     <label>Article type<select name="type" required><option value="">Choose…</option><option>Research article</option><option>Review</option><option>Short communication</option><option>Methods</option></select></label>
-    <label>All authors and their affiliations <small>in the order they should appear</small><textarea name="authors" rows="3" required></textarea></label>
     <label>Abstract <small>up to 250 words</small><textarea name="abstract" rows="6" required></textarea><span class="count" id="wc">0 words</span></label>
     <label>Keywords <small>four to six, separated by commas</small><input name="keywords" required></label>
     <label>Suggested reviewers <small>optional: name, affiliation and email of up to three</small><textarea name="reviewers" rows="3"></textarea></label>
@@ -112,7 +117,7 @@
 <div class="wrap legal">Microsphere · E-ISSN 2583-5327 · © 2026 INSCR and Phixgen Pvt Ltd. Content published under CC BY 4.0 unless stated otherwise.</div>
 </footer>
 <script src="vendor/pdf-lib.min.js"></script>
-<script src="submit.js"></script>
+<script src="submit.js?v=2"></script>
 
 </body>
 </html>
