@@ -9,7 +9,8 @@
 #let sans = "Source Sans 3"
 
 #let article(meta, abstract: [], keywords: [], body) = {
-  let ref-line = [Microsphere #meta.volume\(#meta.issue\) (#meta.year) #meta.pages]
+  let proof = meta.at("proof", default: "")
+  let ref-line = if proof != "" [Microsphere · proof of #proof] else [Microsphere #meta.volume\(#meta.issue\) (#meta.year) #meta.pages]
   set document(title: meta.plaintitle, author: meta.authors.map(a => a.name), keywords: meta.keywordlist)
   set text(font: serif, size: 9.4pt, lang: "en", region: "GB", fill: rgb("#12272a"))
   set par(justify: true, leading: 0.56em, spacing: 0.56em, first-line-indent: 1.1em)
@@ -37,6 +38,9 @@
   )
   set columns(gutter: 7mm)
   counter(page).update(meta.firstpage)
+  // a proof has line numbers, so that corrections can point to a line
+  set par.line(numbering: n => if proof != "" and calc.rem(n, 5) == 0 { text(font: sans, size: 6.5pt, fill: soft)[#n] }, number-clearance: 5pt)
+  set par.line(numbering-scope: "page")
 
   show link: set text(fill: rgb("#0f6a70"))
   show ref: set text(fill: rgb("#0f6a70"))
@@ -72,7 +76,7 @@
       {
         set text(font: sans, size: 8.3pt, fill: soft)
         set par(leading: 0.55em)
-        [Volume #meta.volume, Issue #meta.issue, #meta.year \ Pages #meta.pages \ #link("https://doi.org/" + meta.doi)]
+        if proof != "" [#text(weight: "bold", size: 10pt, fill: coral)[PROOF] \ #proof \ Not for distribution] else [Volume #meta.volume, Issue #meta.issue, #meta.year \ Pages #meta.pages \ #link("https://doi.org/" + meta.doi)]
       })
     v(2.5mm)
     line(length: 100%, stroke: 1.4pt + deep)

@@ -5,7 +5,8 @@
 
 The Word file supplies the text; article.json supplies what the submission
 system already knows (authors, dates, DOI, pages). Problems that a person has
-to look at are printed, one per line, starting with CHECK.
+to look at are printed, one per line, starting with CHECK, or STOP when the
+proof should not go to the authors as it is.
 """
 import argparse, json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
@@ -17,7 +18,17 @@ COL, FULL = 84.5 / 25.4 * 72, 176 / 25.4 * 72
 FONT = pymupdf.Font(fontfile=str(HERE / "fonts/SourceSans3-Regular.ttf"))
 WIDE = set()
 problems = []
-check = lambda m: problems.append(m)
+stops = []
+
+
+def check(m, stop=False):
+    """Something for a person to look at. With stop, the proof should not go to the authors as it is."""
+    if m not in problems: problems.append(m)
+    if stop and m not in stops: stops.append(m)
+
+
+class Unusable(Exception):
+    """The Word file cannot be typeset at all. The message is for the authors."""
 
 
 def esc(s):
@@ -91,7 +102,7 @@ class Doc:
                 elif t == "Quoted": out.append(esc(plain(x)))
                 elif t == "Math": out.append(math(x))
                 elif t == "Note": out.append("#footnote[" + " ".join(self.inl(b["c"]) for b in c if b["t"] in ("Para", "Plain")) + "]")
-                elif t != "Image": check(f"unhandled {t}"); out.append(esc(plain(x)))
+                elif t != "Image": check(f"something in the text could not be read ({t})", True); out.append(esc(plain(x)))
         flush()
         # typesetting only: a multiplication sign in powers of ten
         return re.sub(r"(?<=\d) ?x ?10(?=#super)", " × 10", "".join(out))
@@ -161,7 +172,7 @@ def table(doc, node, caption, notes, num):
         k = 7.2 / size; size = 7.2; wide = False; longest = [l * k for l in longest]; natural = [n * k for n in natural]
         spare = COL - pad - sum(longest); want = sum(n - l for n, l in zip(natural, longest)) or 1
         natural = [l + (n - l) * min(1, spare / want) for n, l in zip(natural, longest)]
-    if sum(longest) + pad > FULL: check(f"Table {num} is too wide for the page; it needs a person to look at it")
+    if sum(longest) + pad > FULL: check(f"Table {num} is too wide for the page; it needs a person to look at it", True)
     if wide and sum(natural) + pad < FULL:
         cols = "(" + ", ".join(f"{max(n + 5.6, 10):.1f}fr" for n in natural) + ",)"
     elif wide: cols = "(" + ", ".join(f"{l + 5.6 + 0.25 * min(n - l, 200):.1f}fr" for n, l in zip(natural, longest)) + ",)"
@@ -208,22 +219,25 @@ def table(doc, node, caption, notes, num):
     return "\n".join(out)
 
 
-def build(docx, meta, out, logo):
+def build(docx, meta, out, logo="emblem"):
+    """Write the PDF to out and return what page.py needs for the web page."""
+    problems.clear(); stops.clear(); WIDE.clear()
     work = Path(tempfile.mkdtemp()); (work / "media").mkdir()
-    ast = json.loads(subprocess.run(["pandoc", str(docx), "-f", "docx", "-t", "json", f"--extract-media={work}"],
-                                    check=True, capture_output=True, text=True).stdout)
+    run = subprocess.run(["pandoc", str(docx), "-f", "docx", "-t", "json", f"--extract-media={work}"], capture_output=True, text=True)
+    if run.returncode: raise Unusable("The file could not be read as a Word document (.docx).")
+    ast = json.loads(run.stdout)
     blocks = ast["blocks"]
     # Any heading level the author used is fine as long as it is consistent.
     heads = [b["c"][0] for b in blocks if b["t"] == "Header"]
-    if not heads: sys.exit("CHECK the Word file has no Heading styles, so its sections cannot be recognised")
+    if not heads: raise Unusable("The Word file has no Heading styles, so its sections cannot be recognised. Please apply Word's Heading 1 and Heading 2 styles to the headings.")
     top = min(heads); secs = []
     for b in blocks:
         if b["t"] == "Header" and b["c"][0] == top: secs.append((plain(b["c"][2]).strip().rstrip(":"), b, []))
         elif secs: secs[-1][2].append(b)
-        elif plain(b.get("c")).strip(): check(f"text before the first heading left out: {plain(b['c'])[:60]}")
+        elif plain(b.get("c")).strip(): check(f"text before the first heading was left out: {plain(b['c'])[:60]}")
     names = [s[0].lower() for s in secs]
     for need in ("abstract", "references"):
-        if need not in names: check(f"no heading called {need.capitalize()}")
+        if need not in names: check(f"there is no heading called {need.capitalize()}", True)
     # references, one per paragraph or list item
     refs = []; tail = []
     for n, _, bl in secs:
@@ -261,7 +275,7 @@ def build(docx, meta, out, logo):
                 last = ("tab", pend_cap[0]); floats[last] = (b, pend_cap[1], []); pend_cap = None
             elif last and b["t"] in ("Para", "Plain") and (sink is None or plain(b["c"]).lstrip().startswith(("*", "Note"))):
                 floats[last][2].append(b["c"])
-            elif sink is None: check(f"text after the references left out: {plain(b.get('c'))[:60]}")
+            elif sink is None: check(f"text after the references was left out: {plain(b.get('c'))[:60]}")
             else: last = None; sink.append(b)
     for s in secs:
         if s[0].lower() in ("abstract", "references"): continue
@@ -272,8 +286,11 @@ def build(docx, meta, out, logo):
         kind, n = key
         if kind == "tab": return table(doc, *floats[key], n)
         out = []; ims, capt = floats[key]
-        if len(ims) > 1: check(f"Figure {n} is made of {len(ims)} pictures; only the first is used")
-        src = Path(ims[0]); dst = f"media/fig-{n}{src.suffix}"; shutil.copy(src, work / dst)
+        if len(ims) > 1: check(f"Figure {n} is made of {len(ims)} pictures; only the first is used", True)
+        src = Path(ims[0])
+        if src.suffix.lower() not in (".png", ".jpg", ".jpeg", ".gif"):
+            check(f"Figure {n} is in the {src.suffix or 'unknown'} format; please supply it as PNG, JPEG or TIFF", True); return ""
+        dst = f"media/fig-{n}{src.suffix}"; shutil.copy(src, work / dst)
         w, h = Image.open(src).size; wide = w / h > 1.8 or (w >= 1800 and w / h > 0.9)
         width = (FULL if wide else COL)
         if wide: WIDE.add(("Figure", n))
@@ -296,29 +313,29 @@ def build(docx, meta, out, logo):
             items = b["c"] if t == "BulletList" else b["c"][1]; mark = "-" if t == "BulletList" else "+"
             body.append("\n".join(f"{mark} " + " ".join(doc.inl(x["c"]) for x in i if x["t"] in ("Para", "Plain")) for i in items))
         elif t == "BlockQuote": body.append("#quote(block: true)[" + " ".join(doc.inl(x["c"]) for x in b["c"] if x["t"] in ("Para", "Plain")) + "]")
-        else: check(f"unhandled block {t}"); continue
+        else: check(f"part of the text could not be read ({t})", True); continue
         for key in cited(plain(b["c"])):
             if key in floats and key not in done:
                 # earlier-numbered ones first, so the order on the page never jumps
                 for k in sorted(x for x in floats if x[0] == key[0] and x[1] <= key[1] and x not in done): body.append(emit(k)); done.add(k)
-            elif key not in floats: check(f"the text cites {'Table' if key[0]=='tab' else 'Figure'} {key[1]}, which is not in the file")
+            elif key not in floats: check(f"the text cites {'Table' if key[0]=='tab' else 'Figure'} {key[1]}, which is not in the file", True)
     for k in sorted(set(floats) - done): check(f"{'Table' if k[0]=='tab' else 'Figure'} {k[1]} is never cited in the text"); body.append(emit(k))
     # abstract and keywords
-    ab, kw = [], ""; kwl = []
+    ab, kw = [], ""; kwl = []; abstract = []
     for n, _, bl in secs:
         if n.lower() == "abstract":
             for b in bl:
                 p = plain(b["c"]); m = re.match(r"\s*key\s?words?\s*[:-]?\s*", p, re.I)
                 if m: kwl = [k.strip(" .") for k in re.split(r"[,;]", p[m.end():])]; kw = " \\ ".join(esc(k) for k in kwl)
-                else: ab.append(doc.inl(b["c"]))
+                else: ab.append(doc.inl(b["c"])); abstract.append(b)
     words = len(" ".join(plain(b["c"]) for n, _, bl in secs if n.lower() == "abstract" for b in bl).split())
     if words > 260: check(f"the abstract is {words} words; the limit is 250")
     if not kwl: check("no keywords found")
     meta = dict(meta); meta["keywordlist"] = kwl
-    meta["plaintitle"] = re.sub(r"[*_]", "", meta["title"])
+    meta["plaintitle"] = meta["title"].replace("*", "")
     shutil.copytree(HERE / "logo", work / "logo"); shutil.copy(HERE / "template.typ", work)
     meta["logo"] = {"site": "logo/site-mark.svg", "emblem": "logo/emblem.png"}[logo]
-    title = meta.pop("title"); (work / "meta.json").write_text(json.dumps(meta, ensure_ascii=False))
+    title = re.sub(r"\\\*(.+?)\\\*", r"#emph[\1]", esc(meta.pop("title"))); (work / "meta.json").write_text(json.dumps(meta, ensure_ascii=False))
     src = ['#import "template.typ": *', '#let meta = json("meta.json")', f"#meta.insert(\"title\", [{title}])",
            "#show: article.with(meta, abstract: [" + "\n\n".join(ab) + f"], keywords: [{kw}])", *body,
            "= References", "#refs((" + ", ".join(f"[{doc.inl(r, links=True)}]" for r in refs) + f",), numbered: {str(numbered).lower()})",
@@ -342,8 +359,8 @@ def build(docx, meta, out, logo):
         todo = [j for j in jumps if f"{j[0]}-{j[1]}" not in at]
         if not todo: break
         at["%s-%d" % todo[0]] = "bottom"
-    for k, n in jumps: check(f"{k} {n} appears before a lower-numbered one; it needs moving by hand")
-    return work
+    for k, n in jumps: check(f"{k} {n} appears before a lower-numbered one; it needs moving by hand", True)
+    return dict(work=work, meta=meta, abstract=abstract, flow=flow, floats=floats, refs=refs, numbered=numbered, title=meta["plaintitle"])
 
 
 if __name__ == "__main__":
@@ -351,6 +368,7 @@ if __name__ == "__main__":
     a.add_argument("docx", type=Path); a.add_argument("meta", type=Path); a.add_argument("out", type=Path)
     a.add_argument("--logo", choices=("site", "emblem"), default="emblem")
     o = a.parse_args()
-    w = build(o.docx, json.loads(o.meta.read_text()), o.out, o.logo)
-    for p in dict.fromkeys(problems): print("CHECK", p)
-    print("source in", w)
+    try: w = build(o.docx, json.loads(o.meta.read_text()), o.out, o.logo)
+    except Unusable as e: sys.exit(f"STOP {e}")
+    for p in problems: print("STOP" if p in stops else "CHECK", p)
+    print("source in", w["work"])
