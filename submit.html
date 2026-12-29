@@ -59,16 +59,16 @@
     <div class="slot" data-slot="titlepage" data-merge="no" data-req="1" data-accept="pdf"><b>Title page</b><span>Required. Kept separate, not merged.</span></div>
     <div class="slot" data-slot="cover" data-merge="no" data-req="1" data-accept="pdf"><b>Cover letter</b><span>Required. Kept separate, not merged.</span></div>
     <div class="slot" data-slot="manuscript" data-merge="yes" data-req="1" data-accept="pdf"><b>Manuscript</b><span>Required. Anonymised PDF. First in the review PDF.</span></div>
-    <div class="slot" data-slot="figures" data-item="Figure" data-merge="yes" data-multi="1" data-accept="pdf img"><b>Figures</b><span>One file per figure, PDF, PNG or JPG. Use the arrows to set the order.</span></div>
-    <div class="slot" data-slot="tables" data-item="Table" data-merge="yes" data-multi="1" data-accept="pdf"><b>Tables</b><span>PDF, one per table.</span></div>
-    <div class="slot" data-slot="supp" data-item="Supplementary file" data-merge="yes" data-multi="1" data-accept="pdf img"><b>Supplementary figures and tables</b><span>Optional. Added at the end of the review PDF.</span></div>
+    <div class="slot" data-slot="figures" data-item="Figure" data-merge="yes" data-multi="1" data-accept="pdf img"><b>Figures</b><span>One file per figure, PDF, PNG or JPG. Write each figure’s number as it appears in the manuscript, and use the arrows to set the order.</span></div>
+    <div class="slot" data-slot="tables" data-item="Table" data-merge="yes" data-multi="1" data-accept="pdf"><b>Tables</b><span>PDF, one per table. Write each table’s number as it appears in the manuscript.</span></div>
+    <div class="slot" data-slot="supp" data-item="Supplementary" data-merge="yes" data-multi="1" data-accept="pdf img"><b>Supplementary figures and tables</b><span>Optional. Choose figure or table for each file and write its number, such as S1. Added at the end of the review PDF.</span></div>
     <div class="slot" data-slot="source" data-merge="no" data-accept="any"><b>Editable source file</b><span>Optional. Word, LaTeX or a .zip of them, sent as is. Required later if the manuscript is accepted.</span></div>
     <p class="total" id="total"></p>
    </fieldset>
 
    <fieldset>
     <legend>4. Check the combined PDF</legend>
-    <p class="hint">Build the review PDF and look through every page. If anything is out of order or missing, change the files above and build it again.</p>
+    <p class="hint">Build the review PDF and look through every page. Each figure and table has its number printed above it. If anything is out of order, misnumbered or missing, change the files above and build it again.</p>
     <button type="button" class="btn" id="build">Build combined PDF</button>
     <div id="preview" class="preview" hidden>
      <div class="pvbar"><span id="pvinfo"></span><a id="pvopen" target="_blank" rel="noopener">Open in a new tab</a><a id="pvdl" download>Download</a></div>
