@@ -145,6 +145,10 @@ def lost_words(blocks, main, opt):
     finally: tpl.write_text(keep)
     text = "\n".join(p.get_text() for p in pymupdf.open(pdf))
     have = collections.Counter(tokens(text)); solid = "".join(tokens(text))      # a web address can be broken anywhere
+    notes = json.dumps(blocks).count('"t": "Note"')
+    for w in list(have):      # the number of a footnote touches its first word
+        m = re.match(r"(\d{1,2})(\D.*)", w)
+        if m and 1 <= int(m[1]) <= notes: have[m[2]] += 1
     return [w for w in (collections.Counter(tokens(spaced(blocks))) - have).elements() if not (len(w) > 11 and w in solid)]
 
 
@@ -303,11 +307,13 @@ def build(docx, meta, out, logo="emblem"):
         if need not in names: check(f"there is no heading called {need.capitalize()}", True)
     source = copy.deepcopy(blocks[next(i for i, b in enumerate(blocks) if b["t"] == "Header" and b["c"][0] == top):])
     # references, one per paragraph or list item
-    refs = []; tail = []
+    refs = []; tail = []; auto = 0      # auto: references numbered by Word itself, so the numbers are not in their text
     for n, _, bl in secs:
         if n.lower() != "references": continue
         for b in bl:
-            if b["t"] == "OrderedList": refs += [i[0]["c"] for i in b["c"][1]]
+            if b["t"] == "OrderedList":
+                if b["c"][0][0] != len(refs) + 1: check("the numbers of the reference list start again or skip; compare them with the citations in the text")
+                refs += [i[0]["c"] for i in b["c"][1]]; auto += len(b["c"][1])
             elif b["t"] in ("Para", "Plain"):
                 (tail if tail or images(b) or CAP.match(plain(b["c"])) else refs).append(b["c"] if not (tail or images(b) or CAP.match(plain(b["c"]))) else b)
             else: tail.append(b)
@@ -317,6 +323,7 @@ def build(docx, meta, out, logo="emblem"):
             m = re.match(r"\s*(\d+)[.)]\s*", plain(r))
             if int(m[1]) != i: check(f"reference {m[1]} is out of order")
             r[:] = drop(r, len(m[0]))
+    elif refs and auto == len(refs): numbered = True
     doc = Doc(len(refs) if numbered else 0)
     # pull figures and tables out of the running text, wherever the author put them
     floats = {}; flow = []; pend_img = None; pend_cap = None; last = None

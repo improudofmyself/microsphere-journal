@@ -8,7 +8,7 @@ import base64, json, os, re, subprocess, sys, tempfile, traceback, urllib.reques
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(HERE.parent / "tools" / "jats")]
 import page, typeset
 
 SITE = Path(os.environ.get("SITE_DIR", HERE.parent))
@@ -104,7 +104,14 @@ def do_publish(job, tmp):
         info = typeset.build(tmp / "word.docx", meta, out)
         meta["keywords"] = info["meta"]["keywordlist"]
         page.publish(SITE, meta, info, out)
-        git("add", "-A", "papers", "articles", "archive.html", "index.html", "sitemap.xml")
+        try:    # the PubMed Central package; a problem with it never holds up the article
+            import pmc
+            _, look = pmc.package(info, meta, out, SITE / "pmc")
+            print(job["id"], "PubMed Central package made,", len(look), "things to check")
+        except Exception as e:
+            (SITE / "pmc").mkdir(exist_ok=True); (SITE / "pmc" / f"{meta['id']}-failed.txt").write_text("The PubMed Central package could not be made. Please ask Claude to look at it.\n")
+            print(job["id"], "PubMed Central package failed:", type(e).__name__)
+        git("add", "-A", "pmc", "papers", "articles", "archive.html", "index.html", "sitemap.xml")
         if git("status", "--porcelain", "--untracked-files=no"):
             git("commit", "-m", f"Publish {meta['id']}")
             git("push", "origin", "HEAD:main")
