@@ -143,7 +143,7 @@ class Article:
         self.m, self.info, self.out = meta, info, Path(out)
         self.base = f"microsphere-{meta['volume']}-{int(meta['issue']):02d}-p{meta['firstpage']}"
         self.held, self.notes, self.problems, self.links = [], [], [], Links()
-        self.figs = 0
+        self.figs = self.maths = 0
 
     def check(self, m):
         if m not in self.problems: self.problems.append(m)
@@ -189,7 +189,8 @@ class Article:
     def math(self, x):
         doc = {"pandoc-api-version": typeset.API, "meta": {}, "blocks": [{"t": "Para", "c": [x]}]}
         r = subprocess.run(["pandoc", "-f", "json", "-t", "jats"], input=json.dumps(doc), capture_output=True, text=True, check=True).stdout
-        return re.sub(r"\s*\n\s*", " ", re.search(r"<(inline|disp)-formula>.*</\1-formula>", r, re.S)[0])
+        kind, body = re.search(r"<(inline|disp)-formula>.*?(<mml:math.*</mml:math>)", r, re.S).groups(); self.maths += 1
+        return f'<{kind}-formula>' + re.sub(r"\s*\n\s*", " ", body).replace("<mml:math ", f'<mml:math id="math{self.maths}" ', 1) + f"</{kind}-formula>"
 
     def text(self, inl, **k): return inline(self.runs(inl), self.links, **k)
 
@@ -363,7 +364,7 @@ class Article:
                f'<front><journal-meta><journal-id journal-id-type="publisher-id">microsphere</journal-id><journal-title-group><journal-title>Microsphere</journal-title></journal-title-group><issn pub-type="epub">2583-5327</issn><publisher><publisher-name>{PUBLISHER}</publisher-name></publisher></journal-meta>'
                f'<article-meta>{"".join(A)}</article-meta></front><body>{main}</body><back>' + (f"<ack><title>Acknowledgements</title>{ack}</ack>" if ack else "") + back + notes
                + f"<ref-list><title>References</title>{lst}</ref-list></back>" + (f"<floats-group>{rest}</floats-group>" if rest else "") + "</article>\n")
-        xml = self.release(xml); name = self.out / f"{self.base}.xml"
+        xml = re.sub(r"<title><(italic|bold)>([^<]*)</\1></title>", r"<title>\2</title>", self.release(xml)); name = self.out / f"{self.base}.xml"
         name.write_text(xml, encoding="utf-8"); shutil.copy(pdf, self.out / f"{self.base}.pdf")
         for e in valid(xml): self.check(e)
         self.words(xml)
