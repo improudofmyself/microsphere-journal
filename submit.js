@@ -293,6 +293,7 @@
       URL.revokeObjectURL(merged.url);
       merged = null;
       $('preview').hidden = true;
+      $('anon').hidden = true;
       $('pvframe').removeAttribute('src');
       $('build').textContent = 'Build combined PDF';
     }
@@ -383,6 +384,8 @@
       changed();
       var m = await buildMerged();
       m.url = URL.createObjectURL(new Blob([m.bytes], { type: 'application/pdf' }));
+      b.textContent = 'Checking for author names…';
+      try { m.text = await Anon.read(m.bytes); } catch (e) { m.text = null; }   // never blocks a submission
       merged = m;
       var fname = safeName(form.elements.title.value) + '-review.pdf';
       $('pvinfo').textContent = 'Combined PDF: ' + m.pages + ' page' + (m.pages === 1 ? '' : 's') + ', ' + mb(m.bytes.length);
@@ -395,6 +398,8 @@
       $('pvframe').src = m.url;
       $('preview').hidden = false;
       $('checked').disabled = false;
+      foundKey = '';
+      checkNames();
       b.textContent = 'Build again';
       $('preview').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
@@ -407,6 +412,42 @@
 
   function safeName(t) {
     return (t || 'manuscript').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'manuscript';
+  }
+
+  /* ---------- author details in the review PDF ---------- */
+  // Reviewers must not learn who the authors are. The author removes what is found, or explains it.
+  var foundKey = '';
+  function checkNames() {
+    var box = $('anon'), pages = merged && merged.text, hits = pages ? Anon.find(pages, merged.parts, authorList()) : [];
+    var scan = !!pages && Anon.unreadable(pages), key = JSON.stringify([hits, scan]);
+    if (key === foundKey && !box.hidden) return hits;
+    foundKey = key;
+    box.textContent = '';
+    box.hidden = !hits.length && !scan;
+    if (scan) box.append(el('b', null, 'We could not check this PDF for author names'), el('p', null, 'It seems to contain pictures of pages instead of text. Please make sure that no author names, emails or affiliations appear in it.'));
+    if (!hits.length) return hits;
+    box.append(el('b', null, 'Author details found in the combined PDF'),
+      el('p', null, 'Reviewers must not see who the authors are. Remove these details from your file, choose it again in step 3, and build the combined PDF again. Your other files stay in place.'));
+    var ul = el('ul');
+    hits.forEach(function (h) {
+      var li = el('li');
+      li.append(el('b', null, h.what), ' on page' + (h.pages.length > 1 ? 's ' : ' ') + h.pages.join(', '), el('small', null, '\u201c\u2026' + h.around + '\u2026\u201d'));
+      ul.append(li);
+    });
+    var tick = el('label', { 'class': 'tick' }), cb = el('input', { type: 'checkbox', id: 'anonok' });
+    var why = el('label'), inp = el('input', { id: 'anonwhy', maxlength: '300', placeholder: 'For example: this is a cited author with the same name' });
+    tick.append(cb, ' This does not reveal the authors, so I want to keep it.');
+    why.append('Reason', el('small', null, 'the editor sees this'), inp);
+    why.hidden = true;
+    cb.addEventListener('change', function () { why.hidden = !cb.checked; if (cb.checked) inp.focus(); });
+    box.append(ul, tick, why);
+    return hits;
+  }
+  function namesProblem() {
+    if (!checkNames().length) return null;
+    if (!$('anonok').checked) return { node: $('anonok'), text: 'Author details were found in the combined PDF. Remove them from your file and build it again, or tick the box in step 4 to explain why they can stay.' };
+    if ($('anonwhy').value.trim().length < 5) return { node: $('anonwhy'), text: 'Write in step 4 why the author details can stay in the PDF.' };
+    return null;
   }
 
   /* ---------- abstract word count ---------- */
@@ -457,8 +498,19 @@
     if (missing.length) return { node: first, text: 'Please complete: ' + missing.join(', ') + '.' };
     if (totalSize() > MAX_TOTAL) return { node: $('total'), text: 'Your files add up to ' + mb(totalSize()) + '. The limit is ' + mb(MAX_TOTAL) + '. Compress large figures or supplementary files and try again.' };
     if (!merged) return { node: $('build'), text: 'Build the combined PDF in step 4 and check it before submitting.' };
+    var names = namesProblem();
+    if (names) return names;
     if (!$('checked').checked) return { node: $('checked'), text: 'Confirm that you have checked the combined PDF.' };
     return null;
+  }
+
+  // What the editor should know about the check above. Empty when nothing was found.
+  function anonymityNote() {
+    if (!merged.text) return 'The automatic check for author names could not run.';
+    if (Anon.unreadable(merged.text)) return 'The PDF has too little text to be checked for author names.';
+    var hits = checkNames();
+    return hits.length ? 'Possible author details in the review PDF: ' + hits.map(function (h) { return h.what + ' (page ' + h.pages.join(', ') + ')'; }).join('; ') +
+      '. The author says: ' + $('anonwhy').value.trim() : '';
   }
 
   function b64(data) {
@@ -508,6 +560,7 @@
         authors: authorList(),
         parts: merged.parts.map(function (p) { return { label: p.label, name: p.name, from: p.from, to: p.to }; }),
         pages: merged.pages,
+        anonymity: anonymityNote(),
         files: out
       };
       var res = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });

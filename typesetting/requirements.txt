@@ -1,0 +1,4 @@
+typst==0.15.2
+pymupdf==2.3
+pillow==13.0.0
+lxml==6.2.1

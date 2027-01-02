@@ -1,5 +1,5 @@
-/* Pages for people working with a submitted manuscript: status.html (authors), editor.html and
-   review.html. Each opens from a private link, page.html#MS-2026-0001.token, and talks to the
+/* Pages for people working with a submitted manuscript: status.html (authors), editor.html,
+   review.html and produce.html (the editorial office, after acceptance). Each opens from a private link, page.html#MS-2026-0001.token, and talks to the
    Google Apps Script web app in tools/submission-backend.gs. */
 (function () {
   'use strict';
@@ -44,7 +44,7 @@
   function run(btn, busy, fn) {
     return async function () {
       if (app.dataset.busy) return;
-      var box = btn.closest('fieldset') || app, old = box.querySelector('.msg.error'), text = btn.textContent;
+      var box = btn.closest('fieldset') || app, old = box.querySelector('.msg.error:not(.anon)'), text = btn.textContent;
       if (old) old.remove();
       app.dataset.busy = '1'; btn.disabled = true; btn.textContent = busy;
       try { await fn(); } catch (e) { box.append(note('error', 'Not done', e.message)); }
@@ -81,19 +81,23 @@
     var steps = ['Submitted', 'With editor', 'Under review', 'Reviews received', 'Decision'];
     var at = { submitted: 0, editor: 1, revised: 1, review: 2, deciding: 3 }[d.stage];
     if (at === undefined) at = 4;
+    var made = { accepted: 0, typesetting: 1, corrections: 1, proof: 2, approved: 3, published: 4 }[d.stage];
+    if (d.production) { steps = ['Accepted', 'Typesetting', 'Proof', 'Approved', 'Published']; at = made; }
     show(el('p', { 'class': 'kind' }, d.id), el('h2', {}, d.title),
       el('ol', { 'class': 'track', 'aria-label': 'Progress' }, ...steps.map(function (s, i) {
         return el('li', { 'class': i < at ? 'past' : i === at ? 'now' : '', 'aria-current': i === at ? 'step' : null }, s);
       })),
-      note(d.stage === 'accepted' ? 'ok' : '', d.label, d.text),
+      note(['accepted', 'approved', 'published'].indexOf(d.stage) >= 0 ? 'ok' : '', d.label, d.text),
       el('p', { 'class': 'hint' }, 'Since ' + date(d.since)),
-      d.revise ? reviseForm() : null,
+      d.revise ? reviseForm(d) : null,
+      ...(d.production ? productionParts(d) : []),
       el('h3', {}, 'History'),
       el('ul', { 'class': 'hist' }, ...d.history.map(function (h) { return el('li', {}, el('span', {}, date(h.at)), h.label); })),
       el('p', { 'class': 'hint' }, 'Questions? Write to ', mail(OFFICE), ' and quote ' + d.id + '.'));
   }
 
-  function reviseForm() {
+  function reviseForm(d) {
+    var found = el('div', { 'class': 'msg error anon', role: 'status', hidden: true }), okKey = '', ok = null, why = null;
     var pdf = '.pdf,application/pdf';
     var reply = el('input', { type: 'file', accept: pdf }), paper = el('input', { type: 'file', accept: pdf }), source = el('input', { type: 'file' });
     return group('Upload your revised manuscript',
@@ -104,22 +108,172 @@
         if (!reply.files[0] || !paper.files[0]) throw new Error('Add the response to the reviewers and the revised manuscript, both as PDFs.');
         var all = [reply.files[0], paper.files[0]].concat(source.files[0] || []);
         if (all.reduce(function (n, f) { return n + f.size; }, 0) > MAX_TOTAL) throw new Error('The files are larger than 30 MB in total.');
-        var files = [{ slot: 'review', name: 'revised-manuscript.pdf', type: 'application/pdf', data: await b64(await join([reply.files[0], paper.files[0]])) }];
+        var parts = [], joined = await join([reply.files[0], paper.files[0]], parts), remark = await names(joined, parts);
+        var files = [{ slot: 'review', name: 'revised-manuscript.pdf', type: 'application/pdf', data: await b64(joined) }];
         if (source.files[0]) files.push({ slot: 'source', name: source.files[0].name, type: source.files[0].type, data: await b64(source.files[0]) });
-        statusPage(await call('revise', { files: files }));
+        statusPage(await call('revise', { files: files, anonymity: remark }));
         app.prepend(note('ok', 'Revised manuscript received', 'Thank you. The editor has been told.'));
+        window.scrollTo(0, 0);
+      }), found);
+
+    // Stops the first time author details are found; the author replaces the file or explains.
+    async function names(bytes, parts) {
+      var pages, hits;
+      if (!d.authors) return '';
+      try { pages = await Anon.read(bytes); } catch (e) { return 'The automatic check for author names could not run.'; }
+      if (Anon.unreadable(pages)) return 'The PDF has too little text to be checked for author names.';
+      hits = Anon.find(pages, parts, d.authors);
+      found.hidden = !hits.length;
+      if (!hits.length) return '';
+      if (okKey !== JSON.stringify(hits)) {
+        okKey = JSON.stringify(hits);
+        ok = el('input', { type: 'checkbox' }); why = el('input', { maxlength: 300, placeholder: 'For example: this is a cited author with the same name' });
+        found.textContent = '';
+        found.append(el('b', {}, 'Author details found'), para('Reviewers must not see who the authors are. Remove these details, choose the corrected file above and send again. Page numbers count from the first page of the response.'),
+          el('ul', {}, ...hits.map(function (h) { return el('li', {}, el('b', {}, h.what), ' on page' + (h.pages.length > 1 ? 's ' : ' ') + h.pages.join(', '), el('small', {}, '\u201c\u2026' + h.around + '\u2026\u201d')); })),
+          el('label', { 'class': 'tick' }, ok, 'This does not reveal the authors, so I want to keep it.'), field('Reason', why, 'the editor sees this'));
+      }
+      if (!ok.checked || why.value.trim().length < 5) throw new Error('Author details were found in your files. Remove them, or tick the box above and give a reason.');
+      return 'Possible author details in the revised PDF: ' + hits.map(function (h) { return h.what + ' (page ' + h.pages.join(', ') + ')'; }).join('; ') + '. The author says: ' + why.value.trim();
+    }
+  }
+
+  /* ---------- authors, after acceptance ---------- */
+  function productionParts(d) {
+    var x = d.production, out = [];
+    if (d.stage === 'accepted') return [finalForm(d)];
+    if (d.stage === 'published') return [el('p', {}, el('a', { 'class': 'btn', href: x.url }, 'Read the article'))];
+    var get = function () { return action('Download the proof', 'Preparing…', async function () { save(await call('prooffile')); }); };
+    if (d.stage === 'proof') out.push(proofForm(d, get()));
+    else if (d.stage !== 'typesetting') out.push(group('Your proof', get()));
+    if (x.corrections.length) out.push(correctionList(x));
+    return out;
+  }
+  function correctionList(x) {
+    return group('Corrections sent', ...x.corrections.map(function (c) {
+      return el('p', { 'class': 'pre' }, el('b', {}, date(c.at) + ', proof ' + c.version + (c.major ? ' · changes results, conclusions or authors' : '')), '\n' + c.text);
+    }));
+  }
+  function wordFile() { return el('input', { type: 'file', accept: '.docx' }); }
+  async function wordData(input) {
+    var f = input.files[0];
+    if (!f) throw new Error('Choose the Word file first.');
+    if (!/\.docx$/i.test(f.name)) throw new Error('The file must be a Word document saved as .docx. In Word, choose File > Save As > Word Document.');
+    if (f.size > MAX_TOTAL) throw new Error('The file is larger than 30 MB. In Word, compress the pictures to 300 dpi and save it again.');
+    return [{ name: f.name, data: await b64(f) }];
+  }
+  function finalForm(d) {
+    var file = wordFile(), money = el('textarea', { rows: 2, maxlength: 1000 });
+    var rows = d.production.authors.map(function (a) {
+      return { name: el('input', { value: a.name, maxlength: 120 }), affiliation: el('textarea', { rows: 2, maxlength: 600 }, a.affiliation),
+        orcid: el('input', { placeholder: '0000-0002-1825-0097', maxlength: 60 }), equal: el('input', { type: 'checkbox' }), a: a };
+    });
+    return group('Send the final file',
+      el('p', { 'class': 'hint' }, 'We typeset the article from this file and then send you a proof to check. See ', el('a', { href: 'authors.html#final' }, 'how to prepare the final file'), '.'),
+      field('Final manuscript', file, 'one Word file (.docx) with all figures and tables in place, up to 30 MB'),
+      el('h3', {}, 'Authors, as they will be printed'),
+      ...rows.map(function (r, i) {
+        return el('div', { 'class': 'rev' }, el('b', {}, 'Author ' + (i + 1) + (r.a.corresponding ? ' (corresponding)' : '')),
+          el('div', { 'class': 'row2' }, field('Name', r.name), field('ORCID iD', r.orcid, 'optional')),
+          field('Affiliation', r.affiliation, 'department, institution, city, country; put a semicolon between two affiliations'),
+          rows.length > 1 ? el('label', { 'class': 'tick' }, r.equal, 'Contributed equally with the other authors who are ticked') : null);
+      }),
+      el('p', { 'class': 'hint' }, 'To add or remove an author, or to change their order, write to ', mail(OFFICE), ' before you send the file.'),
+      field('Funders and grant numbers', money, 'optional; also keep the funding statement in the file'),
+      action('Send final file', 'Sending…', async function () {
+        var files = await wordData(file);
+        if (rows.filter(function (r) { return r.equal.checked; }).length === 1) throw new Error('Equal contribution needs at least two ticked authors.');
+        statusPage(await call('final', { files: files, funding: money.value, authors: rows.map(function (r) {
+          return { name: r.name.value, affiliation: r.affiliation.value, orcid: r.orcid.value, equal: r.equal.checked };
+        }) }));
+        app.prepend(note('ok', 'Final file received', 'Thank you. The corresponding author gets an email when the proof is ready, usually within a day.'));
+        window.scrollTo(0, 0);
+      }));
+  }
+  function proofForm(d, get) {
+    var x = d.production, tick = el('input', { type: 'checkbox' }), text = el('textarea', { rows: 9, maxlength: 20000 }), major = el('input', { type: 'checkbox' });
+    var key = 'proof-' + link.id + '-' + x.version;
+    try { text.value = localStorage.getItem(key) || ''; } catch (e) { /* no storage */ }
+    text.addEventListener('input', function () { try { localStorage.setItem(key, text.value); } catch (e) { /* no storage */ } });
+    var send = async function (extra, title, more) {
+      var out = await call('proofanswer', Object.assign({ version: x.version }, extra));
+      try { localStorage.removeItem(key); } catch (e) { /* no storage */ }
+      statusPage(out); app.prepend(note('ok', title, more)); window.scrollTo(0, 0);
+    };
+    return el('div', { 'class': 'desk' },
+      group('1. Check the proof', para('Please answer by ' + date(x.due) + '. One answer counts for all authors, so agree among yourselves first.'), get,
+        el('ul', {}, ...['Names, affiliations and ORCID iDs of all authors', 'Every table and figure, with its caption', 'Numbers, units, symbols and species names', 'References, funding and other statements'].map(function (t) { return el('li', {}, t); })),
+        x.checks.length ? el('div', { 'class': 'msg' }, el('b', {}, 'Please look at these points'), el('ul', {}, ...x.checks.map(function (c) { return el('li', {}, c); }))) : null),
+      group('2a. Approve', el('label', { 'class': 'tick' }, tick, 'All authors have checked the proof and agree that it can be published as it is.'),
+        action('Approve the proof', 'Sending…', async function () {
+          if (!tick.checked) throw new Error('Please tick the box to confirm that you have checked the proof.');
+          if (text.value.trim()) throw new Error('You have also written corrections below. Send those, or delete them before you approve.');
+          await send({ answer: 'approve', checked: true }, 'Proof approved', 'Thank you. You will get an email when the article is published.');
+        })),
+      group('2b. Or send corrections', field('Corrections', text, 'one per line, with the line number in the proof, for example: line 125, replace “2.5 mg” with “25 mg”'),
+        el('label', { 'class': 'tick' }, major, 'Some of these change the results, the conclusions or the list of authors. The editor will look at them first.'),
+        action('Send corrections', 'Sending…', async function () {
+          await send({ answer: 'correct', text: text.value, major: major.checked }, 'Corrections received', 'Thank you. We will send you a new proof.');
+        })));
+  }
+
+  /* ---------- the editorial office, after acceptance ---------- */
+  function producePage(d) {
+    var waits = { accepted: 'Waiting for the final Word file from the authors.', proof: 'The proof is with the authors. They have until ' + date(d.due) + ' to answer.',
+      corrections: 'The authors have sent corrections. Make them in the Word file and upload it below. A new proof then goes to the authors.',
+      approved: 'The authors have approved the proof. Fill in the publication details below.', published: 'The article is on the website.' }[d.stage] || '';
+    if (d.stage === 'typesetting') waits = d.hold ? 'The proof was not sent to the authors, because something needs your attention.' : 'The article is being typeset. This usually takes less than an hour, and the proof then goes to the authors by itself.';
+    if (d.job === 'publish') waits = 'The article is being published. This usually takes less than an hour.';
+    var made = ['typesetting', 'proof', 'corrections', 'approved', 'published'].indexOf(d.stage) >= 0;
+    var remarks = function (title, list, type) { return list.length ? el('div', { 'class': 'msg ' + type }, el('b', {}, title), el('ul', {}, ...list.map(function (t) { return el('li', {}, t); }))) : null; };
+    show(el('p', { 'class': 'kind' }, d.id + ' · ' + d.type), el('h2', {}, d.title),
+      el('p', { 'class': 'hint' }, 'Corresponding author: ' + d.author.name + ', ', mail(d.author.email)),
+      note(d.hold ? 'error' : d.stage === 'published' ? 'ok' : '', d.label, waits),
+      d.error ? note('error', 'The last attempt to publish failed', d.error) : null,
+      d.job === 'typeset' ? null : remarks('These problems must be looked at', d.stops, 'error'),
+      d.job === 'typeset' ? null : remarks('Remarks from the typesetting', d.checks, ''),
+      d.url ? el('p', {}, el('a', { 'class': 'btn', href: d.url }, 'Read the article')) : null,
+      made ? group('Files', el('div', { 'class': 'acts' },
+        action('Download the Word file', 'Preparing…', async function () { save(await call('producefile', { which: 'word' })); }, true),
+        d.hasPdf ? action('Download the latest proof', 'Preparing…', async function () { save(await call('producefile', { which: 'pdf' })); }, true) : null)) : null,
+      d.hold && d.hasPdf ? group('Send the proof as it is', para('Only do this after you have read the proof and found nothing missing.'),
+        action('Send to the authors', 'Sending…', async function () { producePage(await call('producesend')); }, true)) : null,
+      d.corrections.length ? correctionList(d) : null,
+      d.stage === 'approved' && !d.job ? publishForm(d) : null,
+      made && d.stage !== 'published' && d.job !== 'publish' ? replaceBox(d) : null);
+  }
+  function replaceBox(d) {
+    var file = wordFile();
+    return group('Upload a corrected Word file', el('p', { 'class': 'hint' }, 'Start from the Word file above, so that earlier corrections are kept. The authors get a new proof to approve.'),
+      field('Corrected manuscript', file, '.docx'),
+      action('Upload and typeset again', 'Sending…', async function () { producePage(await call('produceword', { files: await wordData(file) })); window.scrollTo(0, 0); }));
+  }
+  function publishForm(d) {
+    var f = d.final || { title: d.title, volume: d.suggest.volume, issue: d.suggest.issue, firstpage: d.suggest.firstpage, doi: '10.59118/', date: new Date().toISOString().slice(0, 10) };
+    var num = function (v) { return el('input', { type: 'number', min: 1, value: v }); };
+    var title = el('textarea', { rows: 2, maxlength: 500 }, f.title), vol = num(f.volume), iss = num(f.issue), first = num(f.firstpage),
+      doi = el('input', { value: f.doi }), day = el('input', { type: 'date', value: f.date }), sure = el('input', { type: 'checkbox' });
+    return group('Publish', field('Title', title, 'put species and gene names between stars to print them in italics: *Escherichia coli*'),
+      el('div', { 'class': 'row2' }, field('Volume', vol), field('Issue', iss), field('First page', first, 'the page after the last article')),
+      el('div', { 'class': 'row2' }, field('DOI', doi, 'new and not used before, such as 10.59118/ABCD1234'), field('Publication date', day)),
+      el('label', { 'class': 'tick' }, sure, 'These details are right. The article will appear on the public website.'),
+      action('Publish the article', 'Sending…', async function () {
+        if (!sure.checked) throw new Error('Tick the box to confirm.');
+        producePage(await call('producepublish', { final: { title: title.value, volume: vol.value, issue: iss.value, firstpage: first.value, doi: doi.value.trim(), date: day.value } }));
         window.scrollTo(0, 0);
       }));
   }
   // A new document, so that the author's name in the PDF's properties is left behind.
-  async function join(list) {
+  async function join(list, parts) {
     var out = await PDFLib.PDFDocument.create();
     out.setTitle('Revised manuscript'); out.setAuthor('');
     for (var i = 0; i < list.length; i++) {
+      var from = out.getPageCount() + 1;
       try {
         var src = await PDFLib.PDFDocument.load(await list[i].arrayBuffer(), { ignoreEncryption: true, updateMetadata: false });
         (await out.copyPages(src, src.getPageIndices())).forEach(function (p) { out.addPage(p); });
       } catch (e) { throw new Error(list[i].name + ' could not be read. Save it again as an ordinary PDF without a password.'); }
+      parts.push({ from: from, to: out.getPageCount() });
     }
     return out.save();
   }
@@ -167,8 +321,11 @@
     }
     var open = ['editor', 'review', 'deciding', 'revised'].indexOf(d.stage) >= 0;
     var stage = d.history[d.history.length - 1].label;
+    var making = ['typesetting', 'proof', 'corrections', 'approved', 'published'].indexOf(d.stage) >= 0;
     show(note('ok', 'You are handling this manuscript', 'Stage: ' + stage + ', since ' + date(d.since) + '. Keep your invitation email: its link always brings you back here.'),
-      office, facts(d, true), filesBox(d), reviewersBox(d, open), decisionBox(d), stepDownBox(d));
+      d.anonymity ? note('error', 'Check that the review PDF hides the authors', d.anonymity) : null,
+      office, facts(d, true), filesBox(d), reviewersBox(d, open),
+      making ? note('', 'After acceptance', 'The authors, the typesetting and the editorial office take it from here. You will get an email if the authors ask for a correction that needs your judgement.') : decisionBox(d), stepDownBox(d));
   }
 
   function filesBox(d) {
@@ -244,7 +401,7 @@
   }
 
   function stepDownBox(d) {
-    if (['accepted', 'rejected', 'withdrawn'].indexOf(d.stage) >= 0) return null;
+    if (['accepted', 'typesetting', 'proof', 'corrections', 'approved', 'published', 'rejected', 'withdrawn'].indexOf(d.stage) >= 0) return null;
     var sure = el('input', { type: 'checkbox' });
     return el('details', { 'class': 'quiet' }, el('summary', {}, 'I can no longer handle this manuscript'),
       group('Step down', para('The other editors will be invited again, and you will lose access to the manuscript.'),
@@ -297,11 +454,12 @@
     var m = /^#(MS-(?:\d{4}-\d{4}|TEST))\.([\w-]+)$/.exec(location.hash);
     link = m ? { id: m[1], token: m[2] } : {};
     if (!m && page === 'status') return askForLink();
-    if (!m) return show(note('', 'Open this page from your invitation email', 'The address must be complete, including the long code at the end. If the button in the email does not work, copy the whole address into your browser.'));
+    if (!m) return show(note('', page === 'produce' ? 'Open this page from the link in your email' : 'Open this page from your invitation email', 'The address must be complete, including the long code at the end. If the button in the email does not work, copy the whole address into your browser.'));
     show(el('p', { 'class': 'hint' }, 'Loading…'));
     try {
       if (page === 'status') statusPage(await call('status'));
       else if (page === 'editor') editorPage(await call('editor'));
+      else if (page === 'produce') producePage(await call('produce'));
       else reviewPage(await call('review'));
     } catch (e) {
       if (page === 'status' && e.code === 'link') return askForLink('You can ask for a new one below.');

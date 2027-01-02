@@ -36,17 +36,22 @@ If something breaks, open the file's **History**, pick the last good version, an
 | Guide for authors | `authors.html` |
 | Guide for reviewers, including review deadlines and the AI policy | `reviewers.html` |
 | Submit a manuscript page and form | `submit.html`, with `submit.js` (form logic) and `submit.css` |
-| Status page for authors, and the private pages for editors and reviewers | `status.html`, `editor.html` and `review.html`, with `desk.js` (logic) and `submit.css` |
+| Check for author names in the PDF an author uploads | `anon.js`, which uses `vendor/pdfjs.min.js` |
+| Status page for authors, and the private pages for editors, reviewers and the office (after acceptance) | `status.html`, `editor.html`, `review.html` and `produce.html`, with `desk.js` (logic) and `submit.css` |
 | Where online submissions are sent | `ENDPOINT` at the top of `submit.js` and of `desk.js`, and `tools/submission-backend.gs` |
 | Journal contact email | the footer of every page, and the Contact section of `about.html` |
 | Colours, fonts and spacing, for all pages | `style.css` |
 | Editors' photos | the `images/` folder |
 | Article PDFs | the `papers/` folder |
+| Web pages of articles published through the typesetting | the `articles/` folder, with `article.css`: these are written automatically |
+| Design of typeset articles | `typesetting/template.typ`: ask Claude before changing it |
 | Custom domain | `CNAME`: leave this file as it is |
 | Scripts that build the Google Forms, and the submission backend | the `tools/` folder |
 | PDF merging library used by the submission form | `vendor/pdf-lib.min.js`: leave as it is |
 
 ## 3. Adding a new issue (the routine task)
+
+Papers accepted through the submission system need none of this. The authors upload the final Word file on their status page, the article is typeset, and they approve the proof. The office then opens the link in its email, enters the volume, issue, first page and DOI, and the article is added to the website by itself. Register its DOI at Crossref afterwards. The typesetting runs every half hour on GitHub. GitHub switches such timed work off when a repository has had no changes for 60 days; if the office gets an email that an article is stuck, open **Actions > Typeset accepted papers** on GitHub and press **Enable workflow**, then **Run workflow**. The steps below are for articles prepared in any other way.
 
 The simplest way is to ask Claude with the issue's details: volume, issue number, year, and each article's title, authors, page range, and PDF or DOI link if you have them.
 
